@@ -166,6 +166,16 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: tests/windows/clipboard/Publication.ps1
+      - name: Build bridge kit WinRT await and HSTRING contracts (docs/bridges/README.md)
+        if: ${{ !cancelled() }}
+        shell: cmd
+        run: cl /nologo /std:c++17 /EHsc /W4 /WX /D_WIN32_WINNT=0x0A00 /Icompat\devices tests\bridges\winrt_await_windows_test.cc compat\devices\winrt.cc /Fe:winrt-await.exe ole32.lib
+      - name: Bridge kit await, cancel and HSTRING against the real Windows Runtime without UI
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          & .\winrt-await.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Bridge kit WinRT await contracts failed' }
       - name: Exact native reader ownership and handle reuse controls
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -558,6 +568,9 @@ jobs:
           python3 tools/test_bluetooth_socket_contracts.py --java-home "$JAVA_HOME"
           python3 tools/test_bluetooth_scan_contracts.py --java-home "$JAVA_HOME"
           python3 tools/test_bluetooth_watch_contracts.py --java-home "$JAVA_HOME"
+
+      - name: Bridge generator output builds and its contracts run (docs/bridges/README.md)
+        run: python3 tools/test_new_bridge.py --java-home "$JAVA_HOME"
 
       - name: MediaDataSource adapter contracts with checked JNI and UBSan
         run: python3 tools/test_media_callback_adapter.py
