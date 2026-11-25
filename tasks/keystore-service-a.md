@@ -60,3 +60,5 @@ Deliverables: branch `feat/keystore-service` from upstream main, test commits be
 implementation, docs (`docs/keystore.md` or the existing doc) and the ADR;
 `notes/keystore-service-pr` with `PR_BODY.md` (state that it answers blocker 1 of the #471 review
 and is phase A) and `HUMAN_TEST.md`. Push early and often.
+
+> **Superseded (2026-11-25):** maintainers took over the Windows Hello integration on #475 (`codex/windows-hello-credential-integration`). Do not run this task.

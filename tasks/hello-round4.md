@@ -51,3 +51,5 @@ integrated"): on this head auth-bound key creation requires `DeviceCredential.av
 - `PR_BODY_471_STACK.md`: the paragraph to put at the top of #471's body: "Stacked on #470 (which
   is stacked on #366); review only the commits after <sha>."
 - Update `REPLY_339.md` for the new busy semantics (no 10-minute bound).
+
+> **Superseded (2026-11-25):** maintainers took over the Windows Hello integration on #475 (`codex/windows-hello-credential-integration`). Do not run this task.
