@@ -95,8 +95,10 @@ All desktop scripts remain in `tools/package` and are installed by `gesher.iss`.
 
 | File | Responsibility |
 | --- | --- |
-| `gesher-control-panel.ps1` | View coordination, refresh, action admission/completion, update confirmation and close policy. |
-| `gesher-panel-view.ps1`, `gesher-panel-{dashboard,confirm,message}.xaml` | Window construction, literal localized resources, layout, styles and templates; no operations or event ownership. |
+| `gesher-control-panel.ps1` | Control Center composition: single-panel startup, shared state, the window, control lookups, event wiring and the initial load. |
+| `gesher-panel-{preferences,proxy,runtime,refresh,apps,requests,access,logs,updates,dialogs,accounts,navigation}.ps1` | Control Center modules, one responsibility each: camera and storage settings; proxy; device, microG and store status and operation admission; live refresh; app catalog and install; Android requests and App info visits; special app access; logs; updates; dialogs; Google accounts; launcher and Settings navigation. Dot-sourced into the panel's scope. |
+| `gesher-android-{host,appinfo,appdata}.ps1` | Windows status for the status bar (battery, network, Bluetooth), the App Info page and its storage measurement. |
+| `gesher-panel-view.ps1`, `gesher-panel-theme.xaml`, `gesher-panel-{dashboard,appinfo,confirm,message}.xaml`, `gesher-panel-page-*.xaml` | Window construction: the theme (brushes, styles, templates) merged into every view, one XAML file per screen included into the dashboard, literal localized resources; no operations or event ownership. |
 | `gesher-panel-actions.ps1` | APK error propagation and background execution, including ConsoleHost/native handle ownership. |
 | `gesher-panel-native.ps1` | Native desktop and metadata monitoring helpers. |
 | `gesher-app.ps1` | Application/device command entry point and runtime/profile orchestration. |
