@@ -167,6 +167,9 @@ void PtraceForkChild();
 int64_t RawSyscallX64(int64_t nr, const int64_t args[6]);
 // Last: exec/spawn/wait and unsupported fork/vfork entry points.
 void RegisterProcess(SymbolTable& table);  // process_bionic.cc
+// RLIMIT_NOFILE and RLIMIT_FSIZE over the table's descriptor and write
+// entries (resource_limits_bionic.cc); RegisterProcess calls it last.
+void WrapResourceLimits(SymbolTable& table);
 
 // kill() of another pid: the shim's own children (also those that exited
 // before exec), else gesher-base's mailbox (process_bionic.cc).
@@ -219,6 +222,10 @@ void DeliverPendingSignals();
 void DetachSignalInterrupt();
 constexpr int kNoHandler = 0, kHandlersRestart = 1, kHandlersWithoutRestart = 2;
 int DeliverAfterInterrupt();
+// fcntl F_SETLKW/F_OFD_SETLKW (extra_sys_bionic.cc, roadmap N36): waits for
+// the lock; a signal directed at the thread runs its handler and the wait
+// restarts if every handler that ran has SA_RESTART, else fails with EINTR.
+int BlockingRecordLock(int fd, int command, void* lock);
 bool InterruptibleAddressWait(volatile void* address, const void* compare, size_t size,
                               unsigned long ms);
 
