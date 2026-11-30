@@ -6,7 +6,9 @@ $package = [IO.Path]::GetFullPath($PackageDirectory)
 . (Join-Path $package 'gesher-ui.ps1')
 . (Join-Path $package 'gesher-panel-view.ps1')
 $manifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../../tools/package/gesher.iss'))
-foreach ($file in 'gesher-panel-view.ps1','gesher-panel-theme.xaml','gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-appinfo.xaml') {
+$pages = @(Get-ChildItem -LiteralPath $package -Filter 'gesher-panel-page-*.xaml' | ForEach-Object Name)
+if ($pages.Count -lt 14) { throw "Expected the dashboard's 14 page files, found $($pages.Count)" }
+foreach ($file in @('gesher-panel-view.ps1','gesher-panel-theme.xaml','gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-appinfo.xaml') + $pages) {
     if (-not (Test-Path -LiteralPath (Join-Path $package $file))) { throw "Missing resource: $file" }
     if (-not $manifest.Contains(('Source: "{0}"; DestDir: "{{app}}"; Flags: ignoreversion' -f $file))) { throw "Unpackaged resource: $file" }
 }

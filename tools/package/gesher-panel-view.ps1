@@ -1,8 +1,11 @@
 ﻿# Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0
 # Presentation only. Call on the WPF dispatcher; caller owns events and lifetime.
 # Every view merges gesher-panel-theme.xaml before it is parsed, so the view's
-# StaticResource references reach the theme's brushes and styles.
+# StaticResource references reach the theme's brushes and styles. A view names
+# its pages with <page:Include Page="name"/>; each is replaced, before parsing,
+# by gesher-panel-page-<name>.xaml, so the window has one tree and one name scope.
 $script:PanelXamlNamespace = 'http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+$script:PanelPageNamespace = 'urn:gesher:panel-view'
 
 function Read-PanelXaml([string] $FileName) {
     return [IO.File]::ReadAllText((Join-Path $PSScriptRoot $FileName), [Text.Encoding]::UTF8)
@@ -19,7 +22,19 @@ function Get-PanelViewDocument([string] $Name) {
         '/wpf:Window/wpf:Window.Resources/wpf:ResourceDictionary/wpf:ResourceDictionary.MergedDictionaries', $namespaces)
     if ($null -eq $placeholder) { throw "gesher-panel-$Name.xaml has no theme placeholder" }
     [void]$placeholder.AppendChild($document.ImportNode($theme.DocumentElement, $true))
+    Expand-PanelPageIncludes $document
     return $document
+}
+
+function Expand-PanelPageIncludes([xml] $Document) {
+    $namespaces = [System.Xml.XmlNamespaceManager]::new($Document.NameTable)
+    $namespaces.AddNamespace('page', $script:PanelPageNamespace)
+    foreach ($include in @($Document.SelectNodes('//page:Include', $namespaces))) {
+        $name = $include.GetAttribute('Page')
+        if ($name -notmatch '\A[a-z]+\z') { throw "Invalid Control Center page name: $name" }
+        [xml]$page = Read-PanelXaml ('gesher-panel-page-{0}.xaml' -f $name)
+        [void]$include.ParentNode.ReplaceChild($Document.ImportNode($page.DocumentElement, $true), $include)
+    }
 }
 
 function New-PanelView([ValidateSet('dashboard', 'confirm', 'message', 'appinfo')] [string] $Name, [hashtable] $Resources) {

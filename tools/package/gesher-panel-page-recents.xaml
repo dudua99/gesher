@@ -1,0 +1,56 @@
+<!-- Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0 -->
+<!-- Recent apps: the visible Gesher app windows. Included in gesher-panel-dashboard.xaml by gesher-panel-view.ps1. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Name="AndroidRecentAppsPage" Grid.Row="1" Visibility="Collapsed"
+      Background="{StaticResource BackgroundBrush}" Margin="18,16,18,0">
+    <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <TextBlock Grid.Row="0" Text="{DynamicResource Text_android_recents}"
+               FontSize="27" FontWeight="SemiBold" Foreground="#26344D" Margin="8,4,0,16"/>
+    <Grid Grid.Row="1">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl Name="AndroidRecentWindows">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border CornerRadius="25" Background="#E6EBF5"
+                                Padding="7" Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="43"/>
+                                </Grid.ColumnDefinitions>
+                                <Button Name="AndroidRecentActivate" Grid.Column="0"
+                                        Tag="{Binding}" Background="Transparent"
+                                        BorderThickness="0" HorizontalContentAlignment="Left"
+                                        MinHeight="104" Padding="15,13">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="#26344D" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{DynamicResource Text_android_recent_window}" FontSize="12"
+                                                   Foreground="#68758C" Margin="0,5,0,0"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Name="AndroidRecentClose" Grid.Column="1"
+                                        Tag="{Binding}" Width="34" Height="34" MinHeight="34"
+                                        Background="{StaticResource BackgroundBrush}" BorderThickness="0" Padding="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        ToolTip="{DynamicResource Text_android_close_window}">
+                                    <Path Data="M3,3 L13,13 M13,3 L3,13" Stroke="#3B526F"
+                                          StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                          Width="16" Height="16" Stretch="Uniform"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <TextBlock Name="AndroidRecentEmpty" Text="{DynamicResource Text_android_recent_empty}"
+                   TextWrapping="Wrap" Foreground="#68758C" FontSize="14"
+                   TextAlignment="Center" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" Margin="26" Visibility="Collapsed"/>
+    </Grid>
+</Grid>

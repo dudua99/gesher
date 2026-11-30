@@ -1,0 +1,23 @@
+<!-- Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0 -->
+<!-- Settings > App store: Aurora Store. Included in gesher-panel-dashboard.xaml by gesher-panel-view.ps1. -->
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Name="AndroidStoreCard" Background="{StaticResource SurfaceContainerLowBrush}" BorderThickness="0" CornerRadius="24" Padding="14">
+    <StackPanel>
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{DynamicResource Text_cp_store_title}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+            <Border Grid.Column="1" Name="StoreBadge" CornerRadius="12" Padding="8,2" Background="{StaticResource SurfaceContainerBrush}">
+                <TextBlock Name="StoreBadgeText" Text="{DynamicResource Text_cp_store_not_installed}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceVariantBrush}"/>
+            </Border>
+        </Grid>
+        <TextBlock Text="{DynamicResource Text_cp_store_desc}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource OutlineBrush}" Margin="0,0,0,16"/>
+        <StackPanel>
+            <Button Name="BtnInstallStore" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_install_store}"/>
+            <Button Name="BtnOpenStore" Style="{StaticResource AndroidActionRow}" Content="{DynamicResource Text_cp_btn_open_store}"/>
+        </StackPanel>
+    </StackPanel>
+</Border>
