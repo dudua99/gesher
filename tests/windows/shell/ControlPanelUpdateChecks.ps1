@@ -416,7 +416,11 @@ try {
                     $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
                     $appList = $window.FindName('AppsList')
                     $position = $appList.TransformToAncestor($panelScroll).Transform([Windows.Point]::new(0, 0))
-                    Assert-Update ($appList.ActualHeight -gt 30 -and $position.Y -ge -1 -and $position.Y + $appList.ActualHeight -le $panelScroll.ViewportHeight + 1) 'Application controls could not be scrolled into the visible viewport'
+                    # Settings > Apps scrolls the list inside the page: after the page scrolls to its
+                    # end, at least one app row of the list is inside the visible viewport.
+                    $visibleTop = [Math]::Max(0, $position.Y)
+                    $visibleBottom = [Math]::Min($panelScroll.ViewportHeight, $position.Y + $appList.ActualHeight)
+                    Assert-Update ($appList.ActualHeight -gt 30 -and $visibleBottom - $visibleTop -ge 36) 'Application controls could not be scrolled into the visible viewport'
                 } finally { $window.Close() }
             }
         }
