@@ -2,10 +2,11 @@
 # Real WPF layout and routed production buttons, with process launch/uninstall adapted.
 param([string] $SourceRef, [switch] $Measure)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
 $path = Join-Path $repo 'tools/package/gesher-control-panel.ps1'
-$source = if ($SourceRef) { (& git -C $repo show "${SourceRef}:tools/package/gesher-control-panel.ps1") -join "`n" } else { [IO.File]::ReadAllText($path) }
+$source = if ($SourceRef) { (& git -C $repo show "${SourceRef}:tools/package/gesher-control-panel.ps1") -join "`n" } else { Get-ControlCenterSource $path }
 $tokens = $null; $errors = $null
 $ast = [Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw ($errors | Out-String) }

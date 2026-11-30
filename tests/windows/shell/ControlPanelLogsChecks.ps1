@@ -7,7 +7,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$source = [IO.File]::ReadAllText([IO.Path]::GetFullPath($PanelPath))
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
+$source = Get-ControlCenterSource $PanelPath
 $tokens = $null; $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }

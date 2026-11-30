@@ -113,8 +113,9 @@ jobs:
               Write-Host "PASS XAML view $name"
             } finally { if ($window) { $window.Close() } }
           }
-          foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1',
-            'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
+          $panelScripts = @(Get-ChildItem tools/package -File | Where-Object {
+            $_.Name -eq 'gesher-control-panel.ps1' -or $_.Name -like 'gesher-panel-*.ps1' -or $_.Name -like 'gesher-android-*.ps1' } | ForEach-Object Name)
+          foreach ($file in $panelScripts) {
             $tokens = $null; $errors = $null
             $null = [System.Management.Automation.Language.Parser]::ParseFile(
               (Resolve-Path "tools/package/$file"), [ref]$tokens, [ref]$errors)

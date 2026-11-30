@@ -1,6 +1,7 @@
 # Regression: actually create and show an App Info window through the same
 # PowerShell function used by clicking Settings > Apps > installed app.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $here = (Resolve-Path (Join-Path $PSScriptRoot '../../../tools/package')).Path
 $root = Join-Path $env:TEMP ('gesher-appinfo-test-' + [Guid]::NewGuid().ToString('N'))
@@ -68,7 +69,7 @@ try {
 
     # Fault isolation: a malformed or corrupt app record must not terminate the
     # Windows Control Center if its App Info view throws inside a routed click.
-    $panelSource = [IO.File]::ReadAllText((Join-Path $here 'gesher-control-panel.ps1'))
+    $panelSource = Get-ControlCenterSource (Join-Path $here 'gesher-control-panel.ps1')
     $parseTokens = $null; $parseErrors = $null
     $panelAst = [Management.Automation.Language.Parser]::ParseInput($panelSource,[ref]$parseTokens,[ref]$parseErrors)
     $safeFunction = $panelAst.FindAll({
