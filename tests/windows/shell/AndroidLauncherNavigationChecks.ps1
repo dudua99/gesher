@@ -116,6 +116,16 @@ if ($window.FindName('AndroidBluetoothPage').Visibility -ne [System.Windows.Visi
     $window.FindName('AndroidBatteryPage').Visibility -ne [System.Windows.Visibility]::Collapsed) {
     throw 'Bluetooth settings must have a separate child screen.'
 }
+Show-AndroidScreen 'storage'
+if ($window.FindName('AndroidStorageCard').Visibility -ne [System.Windows.Visibility]::Visible -or
+    $window.FindName('AndroidCameraCard').Visibility -ne [System.Windows.Visibility]::Collapsed -or
+    $panelScroll.Visibility -ne [System.Windows.Visibility]::Visible) {
+    throw 'Settings > Storage must show the PC storage card on its own.'
+}
+Show-AndroidScreen 'camera'
+if ($window.FindName('AndroidStorageCard').Visibility -ne [System.Windows.Visibility]::Collapsed) {
+    throw 'Settings > Camera must not show the PC storage card.'
+}
 Show-AndroidScreen 'apps'
 Show-AndroidScreen 'allapps'
 if ($appsOverview.Visibility -ne [System.Windows.Visibility]::Collapsed -or

@@ -5,7 +5,8 @@ Runs without Windows. Every window view is composed the way the view loader
 composes it (the shared theme, then each page include in place); within that
 whole document every StaticResource/DynamicResource key must be defined by the
 theme or the view, or be one the controller supplies at load time. Every text
-key the views and the panel scripts use must exist in English and Hebrew.
+key the views and the panel scripts use must exist in English and Hebrew, and
+Setup (gesher.iss) must install every view, page and dot-sourced panel script.
 WPF loading itself is exercised on Windows by the Android*Checks and
 ControlPanel*Checks scripts.
 
@@ -28,6 +29,7 @@ TEXT_RESOURCE = re.compile(r'\{DynamicResource Text_([A-Za-z0-9_]+)\}')
 # arguments, route labels, status keys and lookup tables.
 TEXT_LITERAL = re.compile(r"""['"]((?:cp|android)_[a-z0-9_]+)['"]""")
 PANEL_SCRIPTS = ('gesher-control-panel.ps1', 'gesher-android-*.ps1', 'gesher-panel-*.ps1')
+DOT_SOURCE = re.compile(r"""^\s*\.\s*\(Join-Path \$(?:here|PSScriptRoot) '([^']+)'\)""", re.M)
 
 
 class Checks:
@@ -116,6 +118,17 @@ def check_texts(package, scripts, texts, checks):
     return len(used)
 
 
+def check_setup(package, scripts, checks):
+    """Setup installs each Control Center file next to gesher-control-panel.ps1."""
+    setup = (package / 'gesher.iss').read_text(encoding='utf-8-sig')
+    required = {path.name for path in package.glob('gesher-panel-*.xaml')}
+    for source in scripts.values():
+        required.update(DOT_SOURCE.findall(source))
+    for name in sorted(required):
+        entry = f'Source: "{name}"; DestDir: "{{app}}"; Flags: ignoreversion'
+        checks.expect(entry in setup, f'gesher.iss does not install {name}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
@@ -128,6 +141,7 @@ def main():
     checks = Checks()
     texts = check_views(package, scripts, checks)
     used = check_texts(package, scripts, texts, checks)
+    check_setup(package, scripts, checks)
     for message in checks.failures:
         print('FAIL:', message)
     if checks.failures:

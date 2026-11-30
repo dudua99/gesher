@@ -362,13 +362,14 @@ try {
     Start-PanelUpdateCheck
     Assert-Update ($null -eq $script:UpdateState.Worker) 'A check started without recording its attempt'
 
-    # Construct the real WPF XAML in both languages. On short displays the outer
-    # viewport must let the actual application buttons scroll into view.
+    # Construct the real WPF XAML in both languages at the Android shell's default
+    # and minimum sizes. Settings > System update keeps its controls inside the
+    # viewport; on short displays Settings > Apps lets the app rows scroll into view.
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
         . (Join-Path $packageDirectory 'gesher-panel-view.ps1')
         foreach ($language in 'en', 'he') {
-            foreach ($size in @(@(920, 820), @(800, 600))) {
+            foreach ($size in @(@(412, 824), @(360, 580))) {
                 Reset-PanelUpdateFixture
                 $script:GesherUiLanguage = $language
                 $flowDirection = if ($language -eq 'he') { 'RightToLeft' } else { 'LeftToRight' }
@@ -399,15 +400,18 @@ try {
                     $exclusive = [IO.File]::Open($iconPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
                     $exclusive.Dispose()
                     Assert-Update ($window.Icon.IsFrozen) 'Window icon retained an installer-blocking stream or mutable image'
+                    . (Join-Path $PSScriptRoot 'ControlCenterPages.ps1') -Window $window -PanelSource ([IO.File]::ReadAllText($PanelPath))
                     $window.Show(); $window.UpdateLayout(); Update-PanelWindowLayout; $window.UpdateLayout()
                     Assert-Update ([string]$window.FlowDirection -eq $flowDirection) 'WPF window direction does not follow the UI language'
-                    Assert-Update ($applicationsSection.ActualHeight -ge 120) "Application area was squeezed out at $language $($size -join 'x')"
-                    $appList = $window.FindName('AppsList')
-                    Assert-Update ($appList.Template.FindName('AppsViewport', $appList).ViewportHeight -ge 36) 'The inner application viewport clipped every app row'
+                    Show-AndroidScreen 'updates'; $window.UpdateLayout()
                     foreach ($button in $btnCheckUpdate, $btnInstallUpdate, $automaticUpdateChecks) {
                         $bounds = $button.TransformToAncestor($panelScroll).TransformBounds([Windows.Rect]::new(0, 0, $button.ActualWidth, $button.ActualHeight))
                         Assert-Update ($button.ActualWidth -gt 0 -and $bounds.Left -ge -1 -and $bounds.Right -le $panelScroll.ViewportWidth + 1) 'Update controls overflowed the viewport horizontally'
                     }
+                    Show-AndroidScreen 'allapps'; $window.UpdateLayout()
+                    Assert-Update ($applicationsSection.ActualHeight -ge 120) "Application area was squeezed out at $language $($size -join 'x')"
+                    $appList = $window.FindName('AppsList')
+                    Assert-Update ($appList.Template.FindName('AppsViewport', $appList).ViewportHeight -ge 36) 'The inner application viewport clipped every app row'
                     $panelScroll.ScrollToEnd(); $window.UpdateLayout()
                     $window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Render)
                     $appList = $window.FindName('AppsList')

@@ -24,6 +24,9 @@ $textFunction = $uiAst.Find({ param($node)
 }, $false)
 . ([scriptblock]::Create($textFunction.Extent.Text))
 $script:GesherUiCatalog = Get-Content -LiteralPath $UiMessagesPath -Raw -Encoding UTF8 | ConvertFrom-Json
+# Production signatures name WPF types (Show-AppInfoDialog's owner window); the
+# panel loads WPF before defining them, and so does this check.
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $script:DialogFunctions = @{}
 foreach ($name in 'Show-UninstallConfirmDialog', 'Confirm-PanelUpdateInstallation', 'Show-ModernConfirmDialog', 'Show-ModernMessageDialog', 'Show-AppInfoDialog') {
     $definition = $panelAst.Find({ param($node)

@@ -62,7 +62,10 @@ foreach ($language in 'en', 'he') {
         }
         try {
             $window.ShowInTaskbar = $false; $window.WindowStartupLocation = 'Manual'; $window.Left = -12000
-            $window.Width = 800; $window.Height = $height
+            # The Android Settings shell is phone-width; the legacy desktop panel was wider.
+            $window.Width = if ($SourceRef) { 800 } else { 412 }
+            $window.Height = $height
+            if (-not $SourceRef) { . (Join-Path $PSScriptRoot 'ControlCenterPages.ps1') -Window $window -PanelSource $source }
             $panelScroll = $window.FindName('PanelScroll'); $panelLayout = $window.FindName('PanelLayout')
             $appsList = $window.FindName('AppsList')
             $script:MeasuredList = $appsList
@@ -84,7 +87,8 @@ foreach ($language in 'en', 'he') {
             }
             $appsList.ItemsSource = $items
             $window.Show(); Settle-Layout
-            $panelLayout.Height = [Math]::Max(740, $panelScroll.ActualHeight - 48)
+            if ($SourceRef) { $panelLayout.Height = [Math]::Max(740, $panelScroll.ActualHeight - 48) }
+            else { Show-AndroidScreen 'allapps' }
             Settle-Layout
             $viewport = $window.FindName('AppsViewport')
             if (-not $viewport) { $viewport = $appsList.Template.FindName('AppsViewport', $appsList) }
@@ -98,18 +102,21 @@ foreach ($language in 'en', 'he') {
             $last = $appsList.ItemContainerGenerator.ContainerFromIndex(999)
             Assert-List ($null -ne $last) 'Last app cannot be reached'
             $buttons = @(Find-Visual $last ([Windows.Controls.Button]))
-            Assert-List ($buttons.Count -eq 4) 'Row actions missing'
+            # Android Settings rows open App Info, which holds launch, proxy and uninstall.
+            $rowActions = if ($SourceRef) { 4 } else { 1 }
+            Assert-List ($buttons.Count -eq $rowActions) 'Row actions missing'
             foreach ($button in $buttons) {
                 Assert-List ($button.Tag -ceq 'fixture.999') 'Recycled button retained an old package'
                 $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent, $button))
             }
-            Assert-List ($script:Launched -ceq 'fixture.999' -and $script:Uninstalled -ceq 'fixture.999' -and $script:Detailed -ceq 'fixture.999' -and $script:ProxyEdited -ceq 'fixture.999') 'Production routed actions used stale data'
+            Assert-List ($script:Detailed -ceq 'fixture.999') 'Production routed App Info action used stale data'
+            if ($SourceRef) { Assert-List ($script:Launched -ceq 'fixture.999' -and $script:Uninstalled -ceq 'fixture.999' -and $script:ProxyEdited -ceq 'fixture.999') 'Production routed actions used stale data' }
             if (-not $Measure) { Assert-List ((Count-Containers) -lt 100) 'Scrolling retained the entire row tree' }
             $viewport.ScrollToTop(); Settle-Layout
             Assert-List ($null -ne $appsList.ItemContainerGenerator.ContainerFromIndex(0)) 'First app cannot be reached after recycling'
             $window.Height = if ($height -eq 600) { 820 } else { 600 }
             Settle-Layout
-            $panelLayout.Height = [Math]::Max(740, $panelScroll.ActualHeight - 48)
+            if ($SourceRef) { $panelLayout.Height = [Math]::Max(740, $panelScroll.ActualHeight - 48) }
             Settle-Layout
             $viewport.ScrollToEnd(); Settle-Layout
             Assert-List ($null -ne $appsList.ItemContainerGenerator.ContainerFromIndex(999)) 'Resize lost the final app'
@@ -119,7 +126,7 @@ foreach ($language in 'en', 'he') {
             Settle-Layout
             $replacement = $appsList.ItemContainerGenerator.ContainerFromIndex(0)
             $buttons = @(Find-Visual $replacement ([Windows.Controls.Button]))
-            Assert-List ($buttons.Count -eq 4 -and @($buttons | Where-Object { $_.Tag -cne 'replacement' }).Count -eq 0) 'Refresh retained a removed package'
+            Assert-List ($buttons.Count -eq $rowActions -and @($buttons | Where-Object { $_.Tag -cne 'replacement' }).Count -eq 0) 'Refresh retained a removed package'
             $appsList.ItemsSource = @(); Settle-Layout
             Assert-List ((Count-Containers) -eq 0) 'Empty list retained row containers'
         } finally { $window.Close() }
