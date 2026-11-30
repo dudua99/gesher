@@ -1234,6 +1234,9 @@
                                                        Foreground="#222B3A" TextTrimming="CharacterEllipsis"/>
                                             <TextBlock Text="{Binding Package}" FontSize="12" Foreground="#647386"
                                                        TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                            <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
+                                                       FontSize="12" Foreground="#415F91"
+                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <TextBlock Grid.Column="2" Text="&#x203A;" FontSize="26"
                                                    Foreground="#647386" FlowDirection="LeftToRight"
