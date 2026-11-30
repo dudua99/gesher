@@ -1,4 +1,4 @@
-﻿﻿# Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0
+﻿# Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0
 # Presentation only. Call on the WPF dispatcher; caller owns events and lifetime.
 # Every view merges gesher-panel-theme.xaml before it is parsed, so the view's
 # StaticResource references reach the theme's brushes and styles.
