@@ -38,7 +38,7 @@
                     <TextBlock Text="{DynamicResource PanelMessageSymbol}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource PanelBadgeForeground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <ScrollViewer Name="DialogMessageScroll" Grid.Column="2" MaxHeight="400" VerticalScrollBarVisibility="Auto">
-                    <TextBlock Name="DialogMessage" FontSize="14" Foreground="#44474E" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Name="DialogMessage" FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </ScrollViewer>
             </Grid>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
