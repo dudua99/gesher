@@ -4,11 +4,14 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '../../..')
-$xaml = [IO.File]::ReadAllText((Join-Path $root 'tools/package/gesher-panel-dashboard.xaml'), [Text.Encoding]::UTF8)
-[xml]$doc = $xaml
-$reader = [System.Xml.XmlNodeReader]::new($doc)
-try { $window = [System.Windows.Markup.XamlReader]::Load($reader) }
-finally { $reader.Close() }
+. (Join-Path $root 'tools/package/gesher-panel-view.ps1')
+function Get-GesherText([string]$key) {
+    if ($key -eq 'android_settings') { return 'Settings' }
+    if ($key -eq 'android_apps_count_suffix') { return 'installed apps' }
+    return $key
+}
+# The production view loader merges the theme into the dashboard.
+$window = New-PanelView 'dashboard' @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
 
 $source = [IO.File]::ReadAllText((Join-Path $root 'tools/package/gesher-control-panel.ps1'), [Text.Encoding]::UTF8)
 $tokens = $null
@@ -28,12 +31,6 @@ foreach ($name in $wanted) {
 
 # The shell navigation tests do not query real host sensors.
 function Update-AndroidHostIndicators([switch]$Force) { }
-function Get-GesherText([string]$key) {
-    if ($key -eq 'android_settings') { return 'Settings' }
-    if ($key -eq 'android_apps_count_suffix') { return 'installed apps' }
-    return $key
-}
-
 $script:ViewState = @{
     AppItems = @(
         [PSCustomObject]@{

@@ -73,12 +73,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
+          . ./tools/package/gesher-ui.ps1
+          . ./tools/package/gesher-panel-view.ps1
           foreach ($name in @('dashboard','confirm','message','appinfo')) {
-            $path = "tools/package/gesher-panel-$name.xaml"
-            [xml]$doc = [IO.File]::ReadAllText((Resolve-Path $path), [Text.Encoding]::UTF8)
-            $reader = [System.Xml.XmlNodeReader]::new($doc)
             try {
-              $window = [System.Windows.Markup.XamlReader]::Load($reader)
+              $window = New-PanelView $name @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
               if (-not ($window -is [System.Windows.Window])) { throw "$name did not load as a Window" }
               if ($name -eq 'dashboard') {
                 if ($window.Width -gt 500 -or $window.Width -lt 360) { throw 'Android launcher no longer uses phone width' }
@@ -112,7 +111,7 @@ jobs:
                 throw 'Message dialog lost its OK control'
               }
               Write-Host "PASS XAML view $name"
-            } finally { $reader.Close() }
+            } finally { if ($window) { $window.Close() } }
           }
           foreach ($file in @('gesher-control-panel.ps1','gesher-panel-view.ps1',
             'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-panel-native.ps1')) {
