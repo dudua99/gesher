@@ -15,6 +15,28 @@ $tokens = $null
 $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count) { throw 'Source script has syntax errors' }
+# The menu must load from an installed/portable package, not only a source checkout.
+$manifest = [IO.File]::ReadAllText((Join-Path $root 'tools/package/gesher.iss'))
+$helper = Join-Path $root 'tools/package/gesher-app-context-menu.ps1'
+if (-not (Test-Path -LiteralPath $helper) -or -not $manifest.Contains('Source: "gesher-app-context-menu.ps1"')) {
+    throw 'App context menu helper is missing from the installer inventory.'
+}
+$helperTokens = $null
+$helperErrors = $null
+$null = [System.Management.Automation.Language.Parser]::ParseFile($helper, [ref]$helperTokens, [ref]$helperErrors)
+if ($helperErrors.Count) { throw 'App context menu helper has syntax errors.' }
+$loadMenu = $source.IndexOf(". (Join-Path " + '$here' + " 'gesher-app-context-menu.ps1')")
+if ($loadMenu -lt 0 -or $loadMenu -lt $source.IndexOf('$script:OnAppDetails = {') -or
+    $loadMenu -lt $source.IndexOf('$script:OnAppUninstall = {')) {
+    throw 'App context menu must be loaded after the existing action handlers.'
+}
+foreach ($key in @('GesherAppContextMenu','GesherAppContextMenuItem')) {
+    if ($window.TryFindResource($key) -isnot [System.Windows.Style]) { throw "Missing context menu style: $key" }
+}
+if (-not $window.FindName('AndroidHomeApps') -or -not $window.FindName('AppsList')) {
+    throw 'App context menu requires both home and installed-app targets.'
+}
+
 $wanted = @('Update-AndroidHomeApps','Update-AndroidClock','Set-AndroidCategory','Show-AndroidScreen','Go-AndroidBack')
 $definitions = $ast.FindAll({
     param($node)

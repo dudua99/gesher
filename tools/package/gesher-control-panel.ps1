@@ -2823,7 +2823,7 @@ $script:OnAppDetails = {
 $script:OnAppUninstall = {
     param($pkg)
     if ($script:IsBusy) { return }
-    $item = $appsList.ItemsSource | Where-Object { $_.Package -eq $pkg } | Select-Object -First 1
+    $item = $script:ViewState.AppItems | Where-Object { $_.Package -eq $pkg } | Select-Object -First 1
     $label = if ($item -and $item.Label) { $item.Label } else { $pkg }
     $iconImage = if ($item) { $item.IconImage } else { $null }
     Set-Busy $true
@@ -2833,6 +2833,9 @@ $script:OnAppUninstall = {
         [void](Start-PanelAction 'Uninstall' @{ Package = [string]$pkg; Label = [string]$label })
     }
 }
+
+# Install right-click context actions after both existing action handlers are ready.
+. (Join-Path $here 'gesher-app-context-menu.ps1')
 
 # The proxy of every app ($pkg empty) or of one app (proxy.<package>, over every app's
 # setting); app processes started from now on use it. True when it was saved.

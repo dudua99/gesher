@@ -10,6 +10,54 @@
         Background="#F7F8FF"
         AllowDrop="True">
     <Window.Resources>
+        <!-- Shared Android-style app action menu for launcher tiles and app rows. -->
+        <Style x:Key="GesherAppContextMenu" TargetType="{x:Type ContextMenu}">
+            <Setter Property="MinWidth" Value="206"/>
+            <Setter Property="Background" Value="#F7F8FF"/>
+            <Setter Property="BorderBrush" Value="#DDE2EE"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="7"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ContextMenu}">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="17" Padding="{TemplateBinding Padding}">
+                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="GesherAppContextMenuItem" TargetType="{x:Type MenuItem}">
+            <Setter Property="MinHeight" Value="45"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Foreground" Value="#252B36"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type MenuItem}">
+                        <Border x:Name="ActionSurface" CornerRadius="11"
+                                Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ActionSurface" Property="Background" Value="#E3EAF7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Android Settings filled/tonal buttons preserve WPF access keys and focus. -->
         <Style TargetType="Button">
             <Setter Property="Padding" Value="16,10"/>
@@ -1473,7 +1521,7 @@
                                                    Width="43" Height="43" HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"/>
                                         </Border>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,5,0">
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,5,0" MinWidth="0">
                                             <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" FontSize="15" FontWeight="SemiBold"
                                                        Foreground="#222B3A" TextTrimming="CharacterEllipsis"
                                                        MaxHeight="42" TextWrapping="Wrap"/>
