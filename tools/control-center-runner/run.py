@@ -11,9 +11,11 @@ For each commit in commits.txt (``<sha> <label>`` per line), on a Windows runner
    Center lines of ci.yml windows-host-contracts and every step of
    android-control-center-integration.yml, when the commit has them.
 
-Structural commits are also compared with the baseline by the PowerShell parser
-(AstCompare.ps1): the same function definitions and the same top-level statements
-in order once the panel's modules are inlined.
+Each structural commit is also compared with the commit listed before it by the
+PowerShell parser (AstCompare.ps1): the same function definitions and the same
+top-level statements in order once the panel's modules are inlined. A label with
+``+renames-style-key`` reports, but accepts, a difference there (the theme commit
+renames the key of a dialog style, which the view dump covers).
 A label containing ``+shots`` also renders that commit's screens to shots/*.png.
 Writes results.md (also to the job summary) and dumps/<sha>.txt. Exit status is
 non-zero when a structural commit's dump differs from the baseline.
@@ -59,11 +61,20 @@ def export(sha, target):
     archive = subprocess.run(['git', 'archive', '--format=tar', sha, *EXPORTED], cwd=REPO, check=True,
                              capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-        tar.extractall(target)
+        tar.extractall(target, filter='data')
 
 
 def quote(text):
     return "'" + str(text).replace("'", "''") + "'"
+
+
+def environment(shell):
+    # Windows PowerShell 5.1 started from a PowerShell 7 step would inherit PS 7's
+    # module path and miss its own cmdlets (Get-FileHash, for example).
+    env = dict(os.environ)
+    if shell == 'powershell':
+        env.pop('PSModulePath', None)
+    return env
 
 
 def run_powershell(shell, script, cwd):
@@ -75,7 +86,7 @@ def run_powershell(shell, script, cwd):
         path = handle.name
     try:
         result = subprocess.run([executable, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-                                 '-File', path], cwd=cwd, capture_output=True, text=True,
+                                 '-File', path], cwd=cwd, env=environment(shell), capture_output=True, text=True,
                                 encoding='utf-8', errors='replace', timeout=TIMEOUT)
         return result.returncode, (result.stdout + result.stderr)
     except subprocess.TimeoutExpired:
@@ -95,7 +106,7 @@ def checks_of(tree):
         for line in step['run'].splitlines():
             script = line.strip().split()[0] if line.strip() else ''
             if CI_SCRIPT.match(script):
-                checks.append((f'ci.yml {shell}: {line.strip()}', shell, line.strip()))
+                checks.append((f'ci.yml {shell}: {line.strip()}', shell + '-file', line.strip()))
     workflow = tree / '.github/workflows/android-control-center-integration.yml'
     if workflow.exists():
         job = yaml.safe_load(workflow.read_text(encoding='utf-8'))['jobs']['windows-ui-integration']
@@ -111,6 +122,19 @@ def checks_of(tree):
 
 
 def run_check(shell, command, tree):
+    if shell.endswith('-file'):
+        # One ci.yml line as its own process: a thrown error or `exit N` fails it,
+        # a native exit code left over from a passing script does not.
+        shell = shell[:-len('-file')]
+        executable = 'powershell.exe' if shell == 'powershell' else 'pwsh.exe'
+        try:
+            result = subprocess.run([executable, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                                     '-File', *command.split()], cwd=tree, env=environment(shell),
+                                    capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                    timeout=TIMEOUT)
+            return result.returncode, result.stdout + result.stderr
+        except subprocess.TimeoutExpired:
+            return 124, 'timeout'
     if shell == 'python':
         arguments = command.split()[1:]
         result = subprocess.run([sys.executable, *arguments], cwd=tree, capture_output=True, text=True,
@@ -163,15 +187,20 @@ def main():
         report.append(f"| `{sha[:8]}` | {label} | {view} | {passed} | {'<br>'.join(failed) or '-'} |")
         print(report[-1], flush=True)
     base = dumps.get(baseline)
+    previous = None
+    for sha, label in commits:
+        if label.startswith('structural') and previous:
+            # Each structural commit against the commit listed before it.
+            command = (f"& {quote(HERE / 'AstCompare.ps1')} -Baseline {quote(OUT / 'trees' / previous[:12] / 'tools/package')} "
+                       f"-Candidate {quote(OUT / 'trees' / sha[:12] / 'tools/package')}")
+            code, log = run_powershell('powershell', command, REPO)
+            identity.append(f'AST {previous[:8]} -> {sha[:8]}: ' + ' | '.join(log.strip().splitlines()[-3:]))
+            if code != 0 and '+renames-style-key' not in label.split():
+                differs = True
+        previous = sha
     for sha, label in commits:
         if not label.startswith('structural'):
             continue
-        command = (f"& {quote(HERE / 'AstCompare.ps1')} -Baseline {quote(OUT / 'trees' / baseline[:12] / 'tools/package')} "
-                   f"-Candidate {quote(OUT / 'trees' / sha[:12] / 'tools/package')}")
-        code, log = run_powershell('powershell', command, REPO)
-        identity.append(f'{baseline[:8]} -> {sha[:8]}: ' + ' | '.join(log.strip().splitlines()[-3:]))
-        if code != 0:
-            differs = True
         if base is None or sha not in dumps:
             identity.append(f'VIEWS UNKNOWN {baseline[:8]} -> {sha[:8]} (a dump failed)')
             differs = True

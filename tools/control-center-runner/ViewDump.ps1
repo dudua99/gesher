@@ -50,6 +50,9 @@ foreach ($functionName in 'Update-AndroidHomeApps', 'Set-AndroidCategory', 'Show
     if ($definitions.Count -ne 1) { throw "Expected one production function: $functionName" }
     . ([scriptblock]::Create($definitions[0].Extent.Text))
 }
+$styleChoice = [regex]::Match($panelSource, "\`$btnStyle = if \(\`$IsDanger\) \{ '(\w+)' \} else \{ '(\w+)' \}")
+if (-not $styleChoice.Success) { throw 'Expected the confirmation style choice of Show-ModernConfirmDialog' }
+$script:ConfirmStyleKeys = @($styleChoice.Groups[1].Value, $styleChoice.Groups[2].Value)
 $routeTable = @($panelAst.FindAll({ param($node)
     $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$script:AndroidRoutes'
 }, $true))
@@ -237,17 +240,24 @@ foreach ($language in 'en', 'he') {
     try { Show-Offscreen $info 412 824; Save-Screen $info $language 'appinfo' } finally { $info.Close() }
 
     $brushes = [Windows.Media.BrushConverter]::new()
-    $confirm = New-PanelView 'confirm' @{
-        PanelFlowDirection = [Windows.FlowDirection]$flowDirection
-        PanelBadgeBackground = $brushes.ConvertFromString('#FFDAD6')
+    # The confirmation dialog with the danger and the primary action style, by the
+    # resource keys this commit's Show-ModernConfirmDialog chooses.
+    foreach ($kind in 'danger', 'primary') {
+        $badge = if ($kind -eq 'danger') { '#FFDAD6' } else { '#EEF1F8' }
+        $confirm = New-PanelView 'confirm' @{
+            PanelFlowDirection = [Windows.FlowDirection]$flowDirection
+            PanelBadgeBackground = $brushes.ConvertFromString($badge)
+        }
+        $styleKey = if ($kind -eq 'danger') { $script:ConfirmStyleKeys[0] } else { $script:ConfirmStyleKeys[1] }
+        $confirm.Resources['PanelConfirmStyle'] = $confirm.Resources[$styleKey]
+        $confirm.Title = Get-GesherText 'cp_uninstall_title'
+        $confirm.FindName('DialogTitle').Text = $confirm.Title
+        $confirm.FindName('DialogMessage').Text = $maps.Package
+        $confirm.FindName('BtnConfirm').Content = Get-GesherText 'cp_btn_uninstall'
+        $confirm.FindName('BtnCancel').Content = Get-GesherText 'cp_update_cancel'
+        $screen = if ($kind -eq 'danger') { 'confirm' } else { 'confirm-primary' }
+        try { Show-Offscreen $confirm 480 0; Save-Screen $confirm $language $screen } finally { $confirm.Close() }
     }
-    $confirm.Resources['PanelConfirmStyle'] = $confirm.Resources['DangerActionButton']
-    $confirm.Title = Get-GesherText 'cp_uninstall_title'
-    $confirm.FindName('DialogTitle').Text = $confirm.Title
-    $confirm.FindName('DialogMessage').Text = $maps.Package
-    $confirm.FindName('BtnConfirm').Content = Get-GesherText 'cp_btn_uninstall'
-    $confirm.FindName('BtnCancel').Content = Get-GesherText 'cp_update_cancel'
-    try { Show-Offscreen $confirm 480 0; Save-Screen $confirm $language 'confirm' } finally { $confirm.Close() }
 
     $message = New-PanelView 'message' @{
         PanelFlowDirection = [Windows.FlowDirection]$flowDirection
