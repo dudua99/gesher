@@ -545,6 +545,90 @@ public final class ContactsProviderContractTest {
         }
     }
 
+    private static long addContact(ContentProvider provider, String name, String phone, String email,
+            String sip) {
+        Uri raw = provider.insert(ContactsContract.RawContacts.CONTENT_URI, new ContentValues());
+        long rawId = ContentUris.parseId(raw);
+        addData(provider, rawId, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE, name);
+        addData(provider, rawId, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE, phone);
+        addData(provider, rawId, ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE, email);
+        addData(provider, rawId, ContactsContract.CommonDataKinds.SipAddress.CONTENT_ITEM_TYPE, sip);
+        return rawId;
+    }
+
+    private static void addData(ContentProvider provider, long rawId, String mimetype, String data1) {
+        ContentValues values = new ContentValues();
+        values.put("raw_contact_id", rawId);
+        values.put("mimetype", mimetype);
+        values.put("data1", data1);
+        provider.insert(ContactsContract.Data.CONTENT_URI, values);
+    }
+
+    private static List<String> data1Values(ContentProvider provider, Uri uri, String sortOrder) {
+        List<String> values = new ArrayList<>();
+        try (Cursor c = provider.query(uri, new String[] {"mimetype", "data1"}, null, null, sortOrder)) {
+            while (c.moveToNext()) values.add(c.getString(1));
+        }
+        return values;
+    }
+
+    private static void testContactablesRoutes(File dbDir) throws Exception {
+        ContentProvider provider = newContactsProvider(null, null, new File(dbDir, "contacts-contactables.db"));
+        Class<?> support = Class.forName("com.gesher.server.ContactsProviderSupport");
+        ProviderInfo info = (ProviderInfo) method(support, "contactsProviderInfo").invoke(null);
+        provider.attachInfo(observerRecordingContext(provider, new ArrayList<>(), new ArrayList<>()), info);
+        try {
+            addContact(provider, "Alice Anderson", "+16505550101", "alice@example.invalid", "alice@sip.invalid");
+            addContact(provider, "Bob Brown", "+16505550102", "bob@example.invalid", "bob@sip.invalid");
+            Uri contactables = ContactsContract.CommonDataKinds.Contactables.CONTENT_URI;
+            Uri filter = ContactsContract.CommonDataKinds.Contactables.CONTENT_FILTER_URI;
+
+            check(contactables.toString().equals("content://com.android.contacts/data/contactables")
+                            && filter.toString().equals("content://com.android.contacts/data/contactables/filter"),
+                    "Contactables URIs are the framework constants");
+            check(data1Values(provider, contactables, "data1").equals(List.of(
+                            "+16505550101", "+16505550102", "alice@example.invalid", "bob@example.invalid")),
+                    "contactables lists the phone and email rows of every contact and no SIP rows");
+            try (Cursor c = provider.query(contactables, new String[] {"mimetype", "data1"}, null, null, null)) {
+                check(c.getColumnCount() == 2 && c.getColumnName(0).equals("mimetype")
+                                && c.getColumnName(1).equals("data1"), "contactables honors the projection");
+            }
+            check(count(provider, contactables.buildUpon().appendQueryParameter("limit", "1").build()) == 1,
+                    "contactables honors the limit parameter");
+            check(count(provider, contactables.buildUpon()
+                    .appendQueryParameter(ContactsContract.CommonDataKinds.Contactables.VISIBLE_CONTACTS_ONLY,
+                            "true").build()) == 4, "visible-contacts-only keeps contacts in the default directory");
+
+            check(count(provider, filter) == 0 && count(provider, Uri.withAppendedPath(filter, "")) == 0,
+                    "contactables filter without text returns no rows");
+            check(data1Values(provider, Uri.withAppendedPath(filter, "alice@"), "data1").equals(List.of(
+                            "+16505550101", "alice@example.invalid")),
+                    "an email prefix returns the phone and email rows of the matching contact");
+            check(data1Values(provider, Uri.withAppendedPath(filter, "Bob"), "data1").equals(List.of(
+                            "+16505550102", "bob@example.invalid")),
+                    "a name prefix returns the phone and email rows of the matching contact");
+            check(data1Values(provider, Uri.withAppendedPath(filter, "Brown"), "data1").equals(List.of(
+                            "+16505550102", "bob@example.invalid")),
+                    "a later name word matches");
+            check(count(provider, Uri.withAppendedPath(filter, "+1650555010")) == 4,
+                    "a phone-number prefix matches every contact with that prefix");
+            check(data1Values(provider, Uri.withAppendedPath(filter, "+16505550102"), "data1").equals(List.of(
+                            "+16505550102", "bob@example.invalid")),
+                    "a full phone number matches one contact");
+            check(count(provider, Uri.withAppendedPath(filter, "sip.invalid")) == 0
+                            && count(provider, Uri.withAppendedPath(filter, "bob@sip")) == 0,
+                    "SIP addresses are neither matched nor returned");
+            check(count(provider, Uri.withAppendedPath(filter, "zzz")) == 0,
+                    "a filter that matches nothing returns no rows");
+            try (Cursor c = provider.query(Uri.withAppendedPath(filter, "alice@"), null,
+                    "mimetype = ?", new String[] {ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE}, null)) {
+                check(c.getCount() == 1, "caller selection narrows the contactables filter");
+            }
+        } finally {
+            provider.shutdown();
+        }
+    }
+
     private static void testOrdinaryThumbnails(File dbDir) throws Exception {
         ContentProvider provider = newContactsProvider(
                 null, null, new File(dbDir, "contacts-thumbnails.db"));
@@ -1397,6 +1481,7 @@ public final class ContactsProviderContractTest {
         try {
             testContactsSchemaViewsStrictAndFallback(dbDir);
             testOrdinaryDiscoveryRoutes(dbDir);
+            testContactablesRoutes(dbDir);
             testOrdinaryThumbnails(dbDir);
             testProfileNamespaceAndLifecycle(dbDir);
             testProfileAssetsAndSyncState(dbDir);
