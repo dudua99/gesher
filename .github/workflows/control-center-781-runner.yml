@@ -1,0 +1,59 @@
+name: Control Center checks (fork runner, #781)
+
+# Fork-only: runs each commit listed in tools/control-center-runner/commits.txt
+# through its own Control Center checks and compares the production view dumps.
+on:
+  push:
+    branches:
+      - ci/control-center-781-runner
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: 'Commit (prefix) whose screens are rendered and published as draft release control-center-781-shots'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  control-center:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the commits under test
+        shell: bash
+        run: git fetch --no-tags origin arch/control-center-781
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install YAML reader
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.2
+      - name: Views and checks of every listed commit
+        env:
+          SHOTS_COMMIT: ${{ inputs.shots || vars.CONTROL_CENTER_SHOTS || '' }}
+        run: python tools/control-center-runner/run.py
+      - name: Keep dumps, logs and screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: control-center-runner-${{ github.sha }}
+          path: out/control-center-runner/
+          if-no-files-found: warn
+      - name: Publish screenshots as a draft release
+        if: ${{ always() && hashFiles('out/control-center-runner/shots/*.png') != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=control-center-781-shots
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" out/control-center-runner/shots/*.png --clobber
+          else
+            gh release create "$tag" out/control-center-runner/shots/*.png --draft \
+              --target "$GITHUB_SHA" --title 'Control Center screenshots (#781 architecture)' \
+              --notes 'Every Control Center screen in English and Hebrew, rendered on windows-2022 by tools/control-center-runner/ViewDump.ps1. See SCREENSHOTS.md on notes/control-center-781-pr.'
+          fi

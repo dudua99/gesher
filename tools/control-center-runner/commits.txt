@@ -1,0 +1,4 @@
+# <sha> <label>; "baseline" is the reference dump, "structural" commits must match it.
+ddc7d60ddb7000fe24514db3c92562748b7e235a pr781 head (shishko)
+2ee0ededc95279d65e4887a50f6c4ffb44d0355c step1 tests before proxy fix
+914a1bb75d8094d415d8c0108d7ab3054934776c baseline step1 final
