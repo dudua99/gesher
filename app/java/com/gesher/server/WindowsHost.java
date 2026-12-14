@@ -370,17 +370,18 @@ public final class WindowsHost {
 
     public static int showAndroidHeadsUp(String appId, String tag, String group,
             String appLabel, String title, String text, String iconPath,
-            String launchArguments, String[] labels, String[] arguments, boolean high) {
+            String launchArguments, String[] labels, String[] arguments, boolean high,
+            boolean updateOnly) {
         if (!available()) return 0x80004001;
         try {
             return nativeShowAndroidHeadsUp(appId, tag, group, appLabel, title, text, iconPath,
-                    launchArguments, labels, arguments, high);
+                    launchArguments, labels, arguments, high, updateOnly);
         } catch (UnsatisfiedLinkError unavailable) {
             return 0x80004001;  // Tell the caller to use the ordinary Windows banner.
         }
     }
 
-    private static void dismissAndroidHeadsUp(String appId, String tag, String group) {
+    public static void dismissAndroidHeadsUp(String appId, String tag, String group) {
         if (!available()) return;
         try { nativeDismissAndroidHeadsUp(appId, tag, group); }
         catch (UnsatisfiedLinkError unavailable) { /* No optional renderer to dismiss. */ }
@@ -659,7 +660,8 @@ public final class WindowsHost {
     private static native boolean nativeAndroidHeadsUpEnabled();
     private static native int nativeShowAndroidHeadsUp(String appId, String tag,
             String group, String appLabel, String title, String text, String iconPath,
-            String launchArguments, String[] labels, String[] arguments, boolean high);
+            String launchArguments, String[] labels, String[] arguments, boolean high,
+            boolean updateOnly);
     private static native void nativeDismissAndroidHeadsUp(String appId, String tag, String group);
     private static native void nativeClearAndroidHeadsUps(String appId);
     private static native int nativeShowToast(String appId, String tag, String group,
