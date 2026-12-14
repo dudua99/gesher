@@ -105,6 +105,12 @@
                         <Button Name="AppInfoProxy"
                                 Content="{DynamicResource Text_android_app_network}"
                                 Foreground="#283142"/>
+                        <StackPanel Name="AppInfoIsolationRow" Visibility="Collapsed">
+                            <Border Height="1" Background="#D2DBEB" Margin="12,0"/>
+                            <Button Name="AppInfoIsolation"
+                                    Content="{DynamicResource Text_cp_btn_app_isolation}"
+                                    Foreground="#283142"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
                 <TextBlock Text="{DynamicResource Text_android_app_settings}" FontSize="13"
