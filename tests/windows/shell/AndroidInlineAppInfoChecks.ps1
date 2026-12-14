@@ -19,6 +19,9 @@ $script:OnAppLaunch = { param($package) }
 $script:OnAppProxy = { param($package) }
 $script:OnAppUninstall = { param($package) }
 $script:ResultPage = ''
+# The isolation menu belongs to the panel; App Info only has to route its package there.
+$script:IsolationPackage = $null
+function Show-AppIsolationMenu($button, [string] $pkg) { $script:IsolationPackage = $pkg }
 function Show-AndroidScreen([string]$page) { $script:ResultPage = $page }
 function Set-AppSeparateWindows([string]$package,[bool]$enabled) { }
 function Show-AppInfoDialog { param([string]$package,[switch]$FromList,[System.Windows.Window]$OwnerWindow) }
@@ -28,6 +31,8 @@ function Refresh-Dashboard { throw 'Unexpected dashboard refresh' }
 . (Join-Path $here 'gesher-panel-view.ps1')
 . (Join-Path $here 'gesher-android-appinfo.ps1')
 $window = New-PanelView 'dashboard' @{ PanelFlowDirection = $flowDirection }
+# As the panel sets it when the installed private runtime is present (gesher-app.exe).
+$window.Resources['AppIsolationVisibility'] = [System.Windows.Visibility]::Visible
 $window.ShowInTaskbar = $false
 $window.ShowActivated = $false
 $window.Left = -2500
@@ -58,6 +63,18 @@ $timer.Add_Tick({
                         'AppInfoLaunch','AppInfoUninstall','AppInfoPermissions')) {
         if (-not [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,$name)) {
             $script:Failure = "Missing App Info control: $name"
+        }
+    }
+    $isolationRow = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolationRow')
+    $isolation = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolation')
+    if (-not $isolationRow -or $isolationRow.Visibility -ne [System.Windows.Visibility]::Visible -or -not $isolation) {
+        $script:Failure = 'App Info does not offer isolation with the installed private runtime'
+    } elseif ($isolation.Content -cne (Get-GesherText 'cp_btn_app_isolation')) {
+        $script:Failure = 'App Info isolation action is not localized'
+    } else {
+        $isolation.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent, $isolation))
+        if ($script:IsolationPackage -cne 'com.example.inline') {
+            $script:Failure = 'App Info isolation did not open the menu for its package'
         }
     }
     Close-AndroidInlineAppInfo 'allapps'
