@@ -719,10 +719,11 @@ public final class NotificationManagerService extends INotificationManager.Defau
         boolean androidStyle = WindowsHost.androidHeadsUpEnabled();
         // The real Windows toast still owns history, replacement and activation.
         // Suppress just its temporary banner when the Android heads-up renderer
-        // is selected. Quiet / ONLY_ALERT_ONCE notifications remain quiet.
+        // is selected. Quiet / ONLY_ALERT_ONCE updates still refresh an existing
+        // heads-up's content/actions, without creating or extending an alert.
         int hr = WindowsHost.showToast(appId, windowsTag,
                 TOAST_GROUP, xml, suppressPopup || androidStyle, high);
-        if (hr == 0 && androidStyle && !suppressPopup) {
+        if (hr == 0 && androidStyle) {
             Bundle extras = n.extras != null ? n.extras : new Bundle();
             CharSequence title = extras.getCharSequence(Notification.EXTRA_TITLE);
             CharSequence text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
@@ -748,13 +749,15 @@ public final class NotificationManagerService extends INotificationManager.Defau
                     text == null ? "" : text.toString(),
                     displayIcon == null ? "" : WindowsHost.fullPath(displayIcon.getPath()),
                     "n|" + key, labels.toArray(new String[0]),
-                    arguments.toArray(new String[0]), high);
-            if (popup != 0) {
+                    arguments.toArray(new String[0]), high, suppressPopup);
+            if (popup != 0 && !suppressPopup) {
                 // If drawing the custom banner fails, restore the native banner
                 // for the same notification identity, never lose the alert.
                 hr = WindowsHost.showToast(appId, windowsTag,
                         TOAST_GROUP, xml, false, high);
             }
+        } else if (!androidStyle) {
+            WindowsHost.dismissAndroidHeadsUp(appId, windowsTag, TOAST_GROUP);
         }
         if (hr != 0) {
             // Fall back to Shell_NotifyIcon balloon notification bridge with app icon and title
