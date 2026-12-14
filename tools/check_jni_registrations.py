@@ -275,8 +275,9 @@ def own_register_declarations(root):
         if "RegisterGesherNatives" not in text:
             continue
         code = blank(CPP_COMMENT, text, keep_strings=False)
-        problems += [f"{relative}:{line_of(code, match.start())}: declares RegisterGesherNatives "
-                     f"itself; include {REGISTER_HEADER.name} ({REGISTER_HEADER})"
+        problems += [f"{relative.as_posix()}:{line_of(code, match.start())}: declares "
+                     f"RegisterGesherNatives itself; include {REGISTER_HEADER.name} "
+                     f"({REGISTER_HEADER.as_posix()})"
                      for match in REGISTER_DECLARATION.finditer(code)]
     return problems
 
