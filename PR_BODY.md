@@ -1,0 +1,177 @@
+# Control Center: fixes and architecture on top of #781 (RFC #713)
+
+**Stacked on #781. Please review only the commits after `ddc7d60d`.**
+
+## Credits
+
+The design, the Android-style Control Center and everything up to `ddc7d60d` are
+by **shishko** (#781, <https://github.com/shishkoM/gesher>, branch
+`feat/android-control-center-default-upstream`), unchanged and with his
+authorship. The project owner chose this design; this branch changes no
+design and adds no feature. It adds a merge with current `main`, the fixes
+step 1 found (each a test commit, then the fix), and an architecture
+reorganization with no behavior change.
+
+## Contract
+
+This is Gesher's own desktop UI; no Android-visible API changes. The Android
+behaviors the Control Center exposes keep their contracts and their code paths
+(only moved between files):
+
+- Special app access, including battery optimization (#674), still goes through
+  `SpecialAccess.java` from App Info > Permissions (AOSP
+  [`PowerManager.isIgnoringBatteryOptimizations`](https://github.com/msft-mirror-aosp/platform.frameworks.base/blob/android-16.0.0_r4/core/java/android/os/PowerManager.java),
+  `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
+- App Info requests from Android (ADR 0087) keep the request/result queue
+  (`gesher-panel-requests.ps1`, unchanged function bodies).
+- Status bar values remain the PC's real state (battery, network, Bluetooth
+  radio), unchanged code in `gesher-panel-status.ps1`.
+
+## Before / after (what the user sees)
+
+- Before (#781 head): shishko's Control Center. An app with its own proxy looks
+  like every other app in Settings > Apps > See all apps.
+- After: the same Control Center, pixel for pixel in the view dump, except that
+  the app list shows an app's own proxy again under its package name (the panel
+  computed it but #781's row template no longer bound it). Every upstream
+  Control Center feature is reachable: #667 updates (Settings > System update),
+  #674 battery optimization (App Info > Permissions), #698 support (the Settings
+  header button and the About card), #719 storage (Settings > Storage).
+
+## Step 1: what #781 had, against the problems found on the earlier branch
+
+| Check | Found on #781 (`ddc7d60d`) | Commits |
+| --- | --- | --- |
+| UI texts in the source catalog | **Broken.** 94 texts were only in the generated `tools/package/ui-messages.json`, not in `tools/i18n/messages.json`; `tools/i18n/check.py --check` (ci.yml) fails and the next regeneration would drop them. | `6642838d` test, `dc8a476d` fix |
+| Upstream Control Center checks | **Broken.** Five `ci.yml` checks (Presentation, Launch, Virtualization, Update layout, Issue32And33) still targeted the old dashboard layout. | `2ee0eded` (adapted to open pages through the production navigation) |
+| Per-app proxy status in Settings > Apps | **Dropped again.** `ProxyText`/`ProxyVisibility` computed, bound nowhere. | `2ee0eded` test (Presentation), `914a1bb7` fix |
+| Setup / packaging installs every file | OK: `gesher.iss` installs `gesher-panel-appinfo.xaml`, `gesher-android-{host,appinfo,appdata}.ps1`, `gesher-app-context-menu.ps1`, `gesher-panel-native.ps1`; the portable ZIP is built from the same list (`package-portable.ps1`). The installed-package step of `ci.yml` now also checks them. | `2ee0eded` |
+| Upstream features #667, #674, #698, #719 and newer | OK, all reachable (see above). Newer `main` changes under `tools/package` since `2021b054` (#792, `gesher-app.ps1`) do not touch the Control Center. | merge `7b5d0f73` |
+
+Merge: `7b5d0f73` merges current `main` (`05af1782`) without conflicts.
+
+## Architecture (no behavior change)
+
+- `758cc90b` one theme (`gesher-panel-theme.xaml`) merged into every window by
+  the view loader before parsing; a style a window applied implicitly is keyed
+  in the theme and the window keeps a one-line implicit style based on it; the
+  dialog's `PrimaryButton` is `DialogPrimaryButton` so keys are unique; two
+  unused styles dropped.
+- `608c84f2` the 19 recurring colors (173 uses) are named theme brushes by
+  Material role.
+- `b777dd1f` one XAML file per screen (`gesher-panel-page-<name>.xaml`, 15
+  screens), included by the loader before parsing: one element tree, one name
+  scope.
+- `eea3d32e` the 3,498-line `gesher-control-panel.ps1` becomes a 395-line
+  composition script and 22 modules by responsibility
+  (`gesher-panel-<module>.ps1`).
+- `1cb57b98` docs/architecture.md describes the structure.
+- Tests: `tools/test_control_center_ui.py` (every resource key resolves, every
+  used text exists in he/en in the source catalog, Setup installs every view,
+  page and module), wired in `ci.yml` and `tools/ci/preflight_plan.py`.
+
+## Validation
+
+Windows: fork run <https://github.com/dudua99/gesher/actions/runs/49245520397>
+(GitHub-hosted Windows Server 2022, branch `ci/control-center-781-runner`,
+runner commit `3b3fd6a4`). For each commit below the runner exports the commit,
+runs **that commit's own** Control Center checks one script per process (the 20
+Control Center lines of `ci.yml` `windows-host-contracts` on Windows PowerShell
+5.1, its 3 PowerShell 7 lines, and the 9 steps of shishko's
+`android-control-center-integration.yml`: 32 checks), and dumps every view.
+
+| Commit | What | Checks | Failed |
+| --- | --- | --- | --- |
+| `ddc7d60d` | #781 head | 27/32 | Presentation, Launch, Virtualization, Update, Issue32And33 (old layout) |
+| `7b5d0f73` | merge `main` | 27/32 | same five |
+| `2ee0eded` | adapted checks (test before fix) | 31/32 | Presentation: "Per-app proxy status bindings missing" |
+| `914a1bb7` | step 1 final | **32/32** | - |
+| `758cc90b` | theme | **32/32** | - |
+| `608c84f2` | brushes | **32/32** | - |
+| `b777dd1f` | pages | **32/32** | - |
+| `eea3d32e` | modules | **32/32** | - |
+| `1cb57b98` | head | **32/32** | - |
+
+No behavior change, measured. The view dump loads every view through the
+commit's production loader (`New-PanelView`) in English and Hebrew, opens all 15
+screens with the commit's production `Show-AndroidScreen`, renders App Info, both
+confirmation styles (the keys taken from that commit's
+`Show-ModernConfirmDialog`) and the message dialog, and writes every visible
+element's presentation properties (brushes, fonts, margins, paddings, sizes,
+corner radii, effects, geometry, text, alignment, flow direction, position and
+actual size):
+
+    VIEWS IDENTICAL 914a1bb7 -> 758cc90b (2420 lines, sha256 d03b1bfd4ac43729)
+    VIEWS IDENTICAL 914a1bb7 -> 608c84f2 (2420 lines, sha256 d03b1bfd4ac43729)
+    VIEWS IDENTICAL 914a1bb7 -> b777dd1f (2420 lines, sha256 d03b1bfd4ac43729)
+    VIEWS IDENTICAL 914a1bb7 -> eea3d32e (2420 lines, sha256 d03b1bfd4ac43729)
+    VIEWS IDENTICAL 914a1bb7 -> 1cb57b98 (2420 lines, sha256 d03b1bfd4ac43729)
+
+(`ddc7d60d` .. `2ee0eded` give 2418 lines: the two extra lines at `914a1bb7`
+are the restored proxy line of the fixture app.)
+
+The PowerShell parser, on the panel with its modules inlined, each commit
+against the one before:
+
+    AST 914a1bb7 -> 758cc90b: AST DIFFERS: changed function Show-ModernConfirmDialog
+    AST 758cc90b -> 608c84f2: AST IDENTICAL: 117 functions, 223 top-level statements in order
+    AST 608c84f2 -> b777dd1f: AST IDENTICAL: 117 functions, 223 top-level statements in order
+    AST b777dd1f -> eea3d32e: AST IDENTICAL: 117 functions, 223 top-level statements in order
+    AST eea3d32e -> 1cb57b98: AST IDENTICAL: 117 functions, 223 top-level statements in order
+
+The one difference is the intended key rename in `Show-ModernConfirmDialog`
+(`'PrimaryButton'` -> `'DialogPrimaryButton'`); the dump of the primary-style
+confirmation is identical. In the module commit 16 function definitions move to
+their module (none that code looks up by name at run time, none referred to by a
+statement they cross); statements keep their order.
+
+Also: composing the dashboard with its 15 pages gives the previous element tree
+exactly (elements, attributes, text, order).
+
+Linux, local (head `1cb57b98`):
+
+    $ python3 tools/test_control_center_ui.py
+    PASS: Control Center UI resources and texts (957 checks, 228 text keys)
+    $ python3 tools/i18n/generate.py --check && python3 tools/i18n/check.py --check
+    PASS: UI language selection, Hebrew, RTL, fallback and literal arguments
+    PASS: Launcher failure mapping 44 checks (real mapper and catalog; host language selection)
+    $ python3 tools/ci/test_preflight_plan.py
+    Ran 7 tests ... OK
+    $ python3 tests/windows/shell/android_material_contrast.py
+    {"checked": 105, "failures": []}
+    PASS: accessible literal text contrast across Android panels
+    $ javac app/java/com/gesher/app/locale/UiMessages.java   # regenerated, compiles
+
+Negative controls for the static check: at `ddc7d60d` it fails with 81 texts
+missing from the catalog (`--root` on an export of that commit); at the head, a
+misspelled style key, a missing theme brush, an empty Hebrew text, a removed
+catalog key, a module and a page left out of `gesher.iss` each fail it. The
+contrast audit without the brush resolver fails ("too few actual text surfaces
+checked").
+
+## Not verified
+
+- Not run on a real Gesher install or on the owner's Windows 11 machine
+  (HUMAN_TEST.md); the fork runner is Windows Server 2022 without a Gesher build,
+  installer or Android runtime, and runs only the Control Center checks listed
+  above, not this repository's full `ci.yml` (no build, no installer, no e2e).
+- The fork runner starts each `ci.yml` line in its own PowerShell process;
+  `ci.yml` runs them in one step.
+- Screenshots (SCREENSHOTS.md, draft release `control-center-781-shots`) were
+  rendered by the runner and not looked at by the author; the owner reviews
+  them. They show fixture data and default status texts.
+- Real hardware states (battery present, Bluetooth radio, Wi-Fi) are only what
+  the runner has.
+- shishko's native heads-up notification renderer and Java changes
+  (`compat/windows/android_heads_up.cc`, `NotificationManagerService.java`,
+  `WindowsHost.java`) are untouched here and were not built or reviewed by this
+  branch.
+- Remaining structure work, left for later so this stays a no-behavior-change
+  change: modules still share the panel's script-scope state (`$script:ViewState`,
+  `$script:UpdateState`, control variables such as `$window`); the composition
+  script holds the event wiring; dialogs built in code (proxy, accounts) keep
+  literal colors; `Update-PanelWindowLayout`'s desktop branch and other legacy
+  paths are kept.
+- Overlap: no open upstream branch reorganizes the Control Center. shishko's
+  #804 and #805 are on an older base without #781's files; #794 adds catalog
+  texts and will need a trivial merge in `tools/i18n/messages.json`.
