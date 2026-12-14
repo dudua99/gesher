@@ -11,8 +11,10 @@ confirmation dialogs 480 wide and the message dialog 460 wide.
 Where to get them:
 
 - Draft release **`control-center-781-shots`** in `dudua99/gesher` (40 PNG files),
-  replaced by run <https://github.com/dudua99/gesher/actions/runs/49332314192>
-  from commit `2eecbd02` (the branch head after following #781's `f383af85`).
+  replaced by run <https://github.com/dudua99/gesher/actions/runs/49336010872>
+  from commit `2eecbd02` (the branch head after following #781's `f383af85`), runner
+  commit `1f035b0d` (Hebrew screens rendered through their mirror and checked to be
+  right-to-left before publishing).
 - The workflow artifact `control-center-runner-<runner commit>` of the run named
   above (folder `shots/`); artifacts expire after 90 days.
 

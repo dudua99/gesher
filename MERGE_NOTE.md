@@ -125,5 +125,5 @@ Linux at `2eecbd02`:
 - Contrast audit: 104 checked, 0 failures. That is 104 at `f383af85`'s
   reference merge as well; the earlier 105 came from the previous #781 head.
 
-Screenshots were re-rendered from `2eecbd02` into the draft release
+Screenshots were re-rendered from `2eecbd02` by run 49336010872 (Hebrew screens checked right-to-left) into the draft release
 `control-center-781-shots` (40 PNGs, all replaced).
