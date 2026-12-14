@@ -1480,6 +1480,9 @@ jobs:
           python3 tools/test_toast_history_identity.py --compile-only \
             --cc "$GESHER_BUILD_LLVM/bin/x86_64-w64-mingw32-clang" \
             --output out/toast_history_identity_test.exe
+          python3 tools/test_android_heads_up.py --compile-only \
+            --cxx "$GESHER_BUILD_LLVM/bin/x86_64-w64-mingw32-clang++" \
+            --output out/android_heads_up_test.exe
           python3 tools/test_capture_failures.py --compile-only \
             --cxx "$GESHER_BUILD_LLVM/bin/x86_64-w64-mingw32-clang++" \
             --output out/capture_failure_contract_test.exe \
@@ -3424,6 +3427,8 @@ jobs:
           & ./dist/native_poll_allocations_test.exe gate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ./dist/toast_history_identity_test.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./dist/android_heads_up_test.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Real Windows SQLite guest paths, URI metadata and journal IO
