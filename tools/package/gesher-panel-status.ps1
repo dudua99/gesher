@@ -28,7 +28,7 @@ function Update-AndroidHostIndicators([switch]$Force) {
         $window.FindName('AndroidChargingGlyph').Visibility =
             if ($snap.Charging) { 'Visible' } else { 'Collapsed' }
         $batteryDetail.Text = "$($snap.BatteryPercent)%"
-        $batteryStatus.Text = Get-GesherText $(if ($snap.Charging) { 'android_battery_charging' } else { 'android_battery_discharging' })
+        $batteryStatus.Text = Get-GesherText $(if ($snap.Charging) { 'android_battery_charging' } elseif ($snap.PluggedIn) { 'android_battery_plugged' } else { 'android_battery_discharging' })
     } else {
         $batteryRoot.Visibility = 'Collapsed'
         $batteryDetail.Text = '—'

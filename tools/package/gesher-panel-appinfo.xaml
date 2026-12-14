@@ -67,33 +67,35 @@
                         </Button>
                     </Grid>
                 </Border>
-                <TextBlock Text="{DynamicResource Text_android_app_storage}" FontSize="14"
-                           Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,0,0,9"/>
-                <Border Background="#EDF1F8" Padding="15,16" CornerRadius="24">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{DynamicResource Text_android_app_data}" FontSize="16"
-                                       Foreground="#273142"/>
-                            <TextBlock Name="AppInfoDataSize" Grid.Column="1" Text="…"
-                                       Foreground="#53647C" FontSize="15"/>
-                        </Grid>
-                        <Grid Margin="0,0,0,13">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{DynamicResource Text_android_app_cache}" FontSize="16"
-                                       Foreground="#273142"/>
-                            <TextBlock Name="AppInfoCacheSize" Grid.Column="1" Text="…"
-                                       Foreground="#53647C" FontSize="15"/>
-                        </Grid>
-                        <Button Name="AppInfoClearCache"
-                                Content="{DynamicResource Text_android_clear_cache}"
-                                Foreground="#3C6292" HorizontalAlignment="Stretch" MinHeight="52"/>
-                    </StackPanel>
-                </Border>
+                <StackPanel Name="AppInfoLocalStorage" Visibility="Collapsed">
+                    <TextBlock Text="{DynamicResource Text_android_app_storage}" FontSize="14"
+                               Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,0,0,9"/>
+                    <Border Background="#EDF1F8" Padding="15,16" CornerRadius="24">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource Text_android_app_data}" FontSize="16"
+                                           Foreground="#273142"/>
+                                <TextBlock Name="AppInfoDataSize" Grid.Column="1" Text="…"
+                                           Foreground="#53647C" FontSize="15"/>
+                            </Grid>
+                            <Grid Margin="0,0,0,13">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{DynamicResource Text_android_app_cache}" FontSize="16"
+                                           Foreground="#273142"/>
+                                <TextBlock Name="AppInfoCacheSize" Grid.Column="1" Text="…"
+                                           Foreground="#53647C" FontSize="15"/>
+                            </Grid>
+                            <Button Name="AppInfoClearCache"
+                                    Content="{DynamicResource Text_android_clear_cache}"
+                                    Foreground="#3C6292" HorizontalAlignment="Stretch" MinHeight="52"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
                 <TextBlock Text="{DynamicResource Text_android_app_permissions}" FontSize="14"
                            Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,22,0,9"/>
                 <Border Background="#EDF1F8" Padding="5" CornerRadius="24">
@@ -102,18 +104,17 @@
                                 Content="{DynamicResource Text_android_app_inspect}"
                                 Foreground="#283142" MinHeight="56"/>
                         <Border Height="1" Background="#D2DBEB" Margin="12,0"/>
+                        <Button Name="AppInfoIsolation" Visibility="Collapsed" MinHeight="56"
+                                Content="{DynamicResource Text_cp_btn_app_isolation}"
+                                Foreground="#283142"/>
+                        <Border Height="1" Background="#D2DBEB" Margin="12,0"
+                                Visibility="{Binding Visibility, ElementName=AppInfoIsolation}"/>
                         <Button Name="AppInfoProxy"
                                 Content="{DynamicResource Text_android_app_network}"
                                 Foreground="#283142"/>
-                        <StackPanel Name="AppInfoIsolationRow" Visibility="Collapsed">
-                            <Border Height="1" Background="#D2DBEB" Margin="12,0"/>
-                            <Button Name="AppInfoIsolation"
-                                    Content="{DynamicResource Text_cp_btn_app_isolation}"
-                                    Foreground="#283142"/>
-                        </StackPanel>
                     </StackPanel>
                 </Border>
-                <TextBlock Text="{DynamicResource Text_android_app_settings}" FontSize="13"
+                <TextBlock Text="{DynamicResource Text_android_window_options}" FontSize="13"
                            Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,22,0,10"/>
                 <Border Background="#EDF1F8" Padding="17,12" CornerRadius="24">
                     <CheckBox Name="AppInfoSeparateWindows" MinHeight="50"

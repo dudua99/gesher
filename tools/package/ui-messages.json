@@ -1000,6 +1000,22 @@
       "en": "Could not open the sponsorship page: ⁨{0}⁩",
       "he": "לא ניתן לפתוח את עמוד התמיכה: ⁨{0}⁩"
     },
+    "cp_btn_export_logs": {
+      "en": "Export full diagnostics",
+      "he": "ייצא לוגים לאבחון מלא"
+    },
+    "cp_logs_current": {
+      "en": "Open the current runtime logs location",
+      "he": "פתח את מיקום הלוגים של המערכת הנוכחית"
+    },
+    "cp_logs_export_offer": {
+      "en": "Current logs location:\n{0}\n\nThis folder is unavailable or protected. Export full diagnostics to a ZIP file? Windows may request administrator approval.",
+      "he": "מיקום הלוגים הנוכחי:\n{0}\n\nהתיקייה אינה זמינה או מוגנת. לייצא אבחון מלא לקובץ ZIP? ייתכן ש־Windows יבקש אישור מנהל."
+    },
+    "cp_logs_partial": {
+      "en": "The archive was saved, but some logs could not be collected. See collection.txt and protected/collection.tsv inside the ZIP for details.",
+      "he": "הארכיון נשמר, אך לא ניתן היה לאסוף חלק מהלוגים. הפרטים נמצאים בקבצים collection.txt ו־protected/collection.tsv בתוך ה־ZIP."
+    },
     "cp_btn_open_logs": {
       "en": "Open logs location",
       "he": "פתח את מיקום הלוגים"
@@ -1641,8 +1657,8 @@
       "he": "סוללה"
     },
     "android_battery_summary": {
-      "en": "Real Windows battery level and indicator",
-      "he": "מצב הסוללה האמיתי במחשב וחיווי בשורת המצב"
+      "en": "Power status and battery percentage",
+      "he": "מצב טעינה והצגת אחוזי סוללה"
     },
     "android_battery_unknown": {
       "en": "Battery unavailable",
@@ -1654,7 +1670,7 @@
     },
     "android_battery_discharging": {
       "en": "On battery",
-      "he": "עובד על סוללה"
+      "he": "פועל על סוללה"
     },
     "android_battery_no_battery": {
       "en": "No battery detected",
@@ -1701,8 +1717,8 @@
       "he": "רענון מצב Bluetooth"
     },
     "android_bluetooth_note": {
-      "en": "Gesher uses the host Bluetooth radio for supported Android APIs. Pair and select devices in Windows. Per-app device routing is not provided.",
-      "he": "גשר משתמש ברדיו Bluetooth של המחשב עבור ממשקי Android נתמכים. ניתן לצמד ולבחור התקנים ב־Windows; בחירת התקן נפרדת לכל אפליקציה אינה נתמכת."
+      "en": "Pair devices in Windows. Access from an Android app depends on Gesher support.",
+      "he": "הצימוד נעשה ב־Windows. הגישה להתקן מתוך אפליקציה תלויה בתמיכה של גשר."
     },
     "android_app_storage": {
       "en": "Storage and cache",
@@ -1737,8 +1753,8 @@
       "he": "הרשאות וגישה מיוחדת"
     },
     "android_app_settings": {
-      "en": "App settings",
-      "he": "הגדרות האפליקציה"
+      "en": "App info",
+      "he": "פרטי האפליקציה"
     },
     "android_app_package": {
       "en": "Package",
@@ -1761,8 +1777,8 @@
       "he": "הצגת הרשאות"
     },
     "android_app_details_note": {
-      "en": "Only operations supported by Gesher are shown.",
-      "he": "מוצגות רק פעולות שגשר תומך בהן."
+      "en": "Isolation and permissions are managed by Gesher.",
+      "he": "הגדרות הבידוד וההרשאות מנוהלות על ידי גשר."
     },
     "android_app_no_cache": {
       "en": "No cache folder exists",
@@ -1805,8 +1821,8 @@
       "he": "חלון גשר פתוח"
     },
     "android_recent_empty": {
-      "en": "No Gesher app windows are open",
-      "he": "אין כרגע חלונות פתוחים של אפליקציות גשר"
+      "en": "No accessible Gesher windows found",
+      "he": "לא נמצאו חלונות גשר שניתן להציג"
     },
     "android_close_window": {
       "en": "Close app window",
@@ -1817,8 +1833,8 @@
       "he": "התראות"
     },
     "android_notifications_summary": {
-      "en": "Popup style and app alerts",
-      "he": "סגנון התראות קופצות וצלילי יישומים"
+      "en": "Notification display and settings",
+      "he": "תצוגת התראות והגדרות"
     },
     "android_notifications_explainer": {
       "en": "Choose how installed Android applications show their alerts on your Windows desktop.",
@@ -1843,6 +1859,30 @@
     "android_storage_summary": {
       "en": "Shared storage from PC drives",
       "he": "גישה לאחסון מכונני המחשב"
+    },
+    "android_battery_plugged": {
+      "en": "Plugged in",
+      "he": "מחובר לחשמל"
+    },
+    "android_recent_action_failed": {
+      "en": "Could not complete the action. Use the Windows taskbar to access the window.",
+      "he": "לא ניתן היה לבצע את הפעולה. אפשר לעבור לחלון דרך שורת המשימות של Windows."
+    },
+    "android_pref_error": {
+      "en": "Could not save the preference.",
+      "he": "לא ניתן לשמור את ההעדפה."
+    },
+    "android_window_options": {
+      "en": "Windows",
+      "he": "חלונות"
+    },
+    "android_open_notifications": {
+      "en": "Open notification settings",
+      "he": "פתיחת הגדרות ההתראות"
+    },
+    "android_protected_notifications": {
+      "en": "Windows manages desktop notifications. App permissions in Gesher are separate.",
+      "he": "תצוגת ההתראות במחשב מנוהלת בהגדרות Windows. הרשאות האפליקציות בגשר נשארות נפרדות."
     }
   }
 }

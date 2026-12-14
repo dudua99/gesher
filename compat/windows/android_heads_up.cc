@@ -329,14 +329,22 @@ HWND Dispatcher() {
   if (g_thread) return nullptr;  // failed start; do not spin/restart on every notification
   HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
   if (!ready) return nullptr;
-  g_thread = CreateThread(nullptr, 0, UiThread, ready, 0, nullptr);
-  if (!g_thread) {
+  // Each side owns a distinct handle. The UI thread can signal after timeout,
+  // but must never close the very handle another thread is waiting on.
+  HANDLE signal = nullptr;
+  if (!DuplicateHandle(GetCurrentProcess(), ready, GetCurrentProcess(), &signal,
+                       EVENT_MODIFY_STATE, FALSE, 0)) {
     CloseHandle(ready);
     return nullptr;
   }
-  // The UI thread closes ready once it signals it. Never close a handle that a
-  // late-starting thread may still need.
+  g_thread = CreateThread(nullptr, 0, UiThread, signal, 0, nullptr);
+  if (!g_thread) {
+    CloseHandle(signal);
+    CloseHandle(ready);
+    return nullptr;
+  }
   WaitForSingleObject(ready, 1800);
+  CloseHandle(ready);
   return g_dispatch.load();
 }
 long Enqueue(Command* command, bool waitForDisplay) {

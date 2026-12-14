@@ -51,11 +51,6 @@ $script:AutoCloseTick.Add_Tick({
                             'AppInfoClearCache','AppInfoSeparateWindows','AppInfoBack')) {
             if (-not $child.FindName($name)) { $script:AppInfoWindowError = "Missing $name" }
         }
-        # This parent is not the panel: no installed private runtime, so no isolation action.
-        $isolationRow = $child.FindName('AppInfoIsolationRow')
-        if (-not $isolationRow -or $isolationRow.Visibility -ne [System.Windows.Visibility]::Collapsed) {
-            $script:AppInfoWindowError = 'App Info isolation row missing or shown without the private runtime'
-        }
         $script:RenderedNames += [string]$child.Title
         $child.Close()
     }

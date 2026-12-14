@@ -15,15 +15,14 @@
             <Button Name="BtnSponsor" Grid.Column="1" Content="{DynamicResource Text_cp_btn_sponsor}" FontSize="13" Foreground="#C11574" BorderBrush="#FCCEEE" VerticalAlignment="Center"/>
         </Grid>
     </Border>
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="Auto"/>
-            <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="{StaticResource OnSurfaceVariantBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-        <ProgressBar Name="ActivityBar" Grid.Column="1" Width="140" Height="6" IsIndeterminate="False" Visibility="Hidden" VerticalAlignment="Center"/>
-        <Button Name="BtnOpenLogs" Grid.Column="2" Content="{DynamicResource Text_cp_btn_open_logs}" Padding="8,3" FontSize="13" BorderThickness="0" Foreground="{StaticResource OnPrimaryContainerBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
-    </Grid>
+    <TextBlock Name="StatusMessage" Text="{DynamicResource Text_cp_status_ready}"
+               FontSize="13" Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="8,4" TextWrapping="Wrap"/>
+    <ProgressBar Name="ActivityBar" Height="6" IsIndeterminate="False" Visibility="Hidden" Margin="8,4"/>
+    <WrapPanel Margin="0,4,0,0">
+        <Button Name="BtnOpenLogs" Content="{DynamicResource Text_cp_btn_open_logs}"
+                Foreground="{StaticResource OnPrimaryContainerBrush}" MinHeight="48" FontSize="13" Margin="0,0,8,8"/>
+        <Button Name="BtnExportLogs" Content="{DynamicResource Text_cp_btn_export_logs}"
+                Foreground="{StaticResource OnPrimaryContainerBrush}" MinHeight="48" FontSize="13" Margin="0,0,8,8"/>
+    </WrapPanel>
     </StackPanel>
 </Border>

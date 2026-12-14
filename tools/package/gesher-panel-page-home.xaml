@@ -27,7 +27,7 @@
     </Canvas>
 
     <StackPanel Grid.Row="0" Margin="26,32,24,30" HorizontalAlignment="Left">
-        <TextBlock Name="AndroidHomeClock" Text="09:41" FontSize="64" FontWeight="Light"
+        <TextBlock Name="AndroidHomeClock" Text="--:--" FlowDirection="LeftToRight" FontSize="64" FontWeight="Light"
                    Foreground="#293853" FontFamily="Segoe UI Variable, Segoe UI"/>
         <TextBlock Name="AndroidHomeDate" FontSize="14" Foreground="#40516B"
                    Margin="3,-2,0,4"/>
@@ -45,7 +45,7 @@
                     <DataTemplate>
                         <Button Style="{StaticResource AndroidLauncherTile}"
                                 Tag="{Binding Package}"
-                                Width="80" Height="108"
+                                Width="82" Height="114"
                                 ToolTip="{Binding Label}"
                                 AutomationProperties.Name="{Binding Label}">
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -98,7 +98,7 @@
                                 <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Medium"
                                            Foreground="#26344D" Width="78"
                                            TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                                           MaxHeight="34" TextWrapping="Wrap"
+                                           LineHeight="16" LineStackingStrategy="BlockLineHeight" Height="32" TextWrapping="Wrap"
                                            Margin="0,7,0,0"/>
                             </StackPanel>
                         </Button>

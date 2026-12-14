@@ -13,6 +13,7 @@ try {
     foreach ($name in @('AndroidHomePage','AndroidHomeApps','AndroidSettingsPage',
             'AndroidInlineAppInfo','AndroidBatteryPage','AndroidRecentAppsPage',
             'AndroidNotifyAndroid','AndroidNotifyWindows','AndroidNotificationsPage',
+            'AndroidNotificationSettings','AndroidNotifyStyles','AndroidNotifyExplanation',
             'SettingsNavNotifications','AndroidNavBack','AndroidNavRecents','AndroidGestureHome')) {
         if (-not $window.FindName($name)) { throw "Missing Android view or notification control: $name" }
     }
@@ -43,6 +44,16 @@ try {
     $manager = [IO.File]::ReadAllText((Join-Path $root 'app/java/com/gesher/server/NotificationManagerService.java'))
     $windowsHostSource = [IO.File]::ReadAllText((Join-Path $root 'app/java/com/gesher/server/WindowsHost.java'))
     $bridge = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/notifications.cc'))
+    $registration = [IO.File]::ReadAllText((Join-Path $root 'compat/devsvc/devsvc_natives.cc'))
+    $header = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/android_heads_up.h'))
+    foreach ($method in 'AndroidHeadsUpEnabled','ShowAndroidHeadsUp','DismissAndroidHeadsUp','ClearAndroidHeadsUps') {
+        $symbol = 'Java_com_gesher_server_WindowsHost_native' + $method
+        if (-not $header.Contains($method + '(') -or -not $bridge.Contains($symbol + '(') -or
+            -not $registration.Contains('GESHER_JNI_SYSV(' + $symbol + ')') -or
+            -not $registration.Contains('{"native' + $method + '",')) {
+            throw "Unregistered Android renderer method: $method"
+        }
+    }
     $renderer = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/android_heads_up.cc'))
     $cmake = [IO.File]::ReadAllText((Join-Path $root 'compat/windows/windows.cmake'))
     foreach ($token in @('WindowsHost.androidHeadsUpEnabled()', 'suppressPopup || androidStyle',
@@ -65,7 +76,7 @@ try {
                          'GdiplusStartup','WM_TIMER','g_pending.erase(')) {
         if (-not $renderer.Contains($token)) { throw "Native display/cancel logic missing: $token" }
     }
-    foreach ($token in @('android_heads_up.cc','gdiplus')) {
+    foreach ($token in @('android_heads_up.cc','gdiplus','-UNOGDI')) {
         if (-not $cmake.Contains($token)) { throw "Native renderer build input missing: $token" }
     }
     Write-Host 'PASS Android notification style Settings, localization, backend and cancellation contracts'

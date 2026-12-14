@@ -118,7 +118,7 @@
                       VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
         </Button>
-        <!-- v0.3.5: PC shared storage with user-selected non-system drives. -->
+        <!-- PC shared storage with user-selected non-system drives. -->
         <Button Name="SettingsNavStorage" Style="{StaticResource AndroidDestination}" Tag="storage" AutomationProperties.Name="{DynamicResource Text_cp_pc_storage_title}" AutomationProperties.HelpText="{DynamicResource Text_android_storage_summary}" ToolTip="{DynamicResource Text_android_storage_summary}">
             <Grid>
                 <Grid.ColumnDefinitions>

@@ -35,7 +35,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Name="AndroidSystemTime" Text="--:--" FontSize="13" FontWeight="SemiBold"
+                <TextBlock Name="AndroidSystemTime" Text="--:--" FlowDirection="LeftToRight" FontSize="13" FontWeight="SemiBold"
                            Foreground="#20252E" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                             FlowDirection="LeftToRight">
@@ -63,6 +63,9 @@
                                    FontWeight="SemiBold" Foreground="{StaticResource StatusBarBrush}"
                                    VerticalAlignment="Center" Visibility="Collapsed"
                                    Margin="0,0,5,0"/>
+                        <Path Name="AndroidChargingGlyph" Data="M7,0 L0,8 L4,8 L3,15 L10,6 L6,6 Z"
+                              Width="10" Height="15" Margin="0,0,4,0" VerticalAlignment="Center"
+                              Visibility="Collapsed" Fill="#126536" Stretch="Uniform"/>
                         <Grid Width="25" Height="15" VerticalAlignment="Center">
                             <Border Width="21" Height="13" HorizontalAlignment="Left"
                                     BorderBrush="{StaticResource StatusBarBrush}" BorderThickness="1.3"
@@ -75,10 +78,6 @@
                                 <Border Name="AndroidBatteryFill" Width="0" Height="9"
                                         Background="{StaticResource StatusBarBrush}" CornerRadius="1" HorizontalAlignment="Left"/>
                             </Border>
-                            <TextBlock Name="AndroidChargingGlyph" Text="&#x26A1;" FontSize="11"
-                                       Foreground="#FFFFFF" Visibility="Collapsed" FontWeight="Bold"
-                                       HorizontalAlignment="Left" Margin="5,-1,0,0"
-                                       VerticalAlignment="Center"/>
                         </Grid>
                     </StackPanel>
                 </StackPanel>
@@ -100,7 +99,7 @@
                            Text="{DynamicResource Text_android_settings}" FontWeight="SemiBold"
                            FontSize="28" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                <!-- v0.3.5's new support action: available in the Settings toolbar, not a large home banner. -->
+                <!-- Support action: available in the Settings toolbar, not a large home banner. -->
                 <Button Name="BtnSponsorHeader" Grid.Column="2" Width="48" Height="48" MinHeight="48"
                         Padding="10" Margin="6,0,0,0" Background="#FCE8F3" BorderBrush="#F9D6E9"
                         Foreground="#AC356D" VerticalAlignment="Center"
@@ -114,7 +113,7 @@
             <Grid Name="AndroidSettingsDetail" Grid.Row="1" Visibility="Collapsed">
                 <page:Include Page="notifications"/>
                 <page:Include Page="battery"/>
-                <!-- Preserve v0.3.5 PC-storage controls and their original code-behind names. -->
+                <!-- Preserve PC-storage controls and their original code-behind names. -->
                 <page:Include Page="storage"/>
                 <page:Include Page="bluetooth"/>
                 <!-- Android Settings > Apps, with install and app management kept inside Settings. -->

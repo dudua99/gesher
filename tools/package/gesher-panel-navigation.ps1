@@ -79,13 +79,16 @@ function Update-AndroidHomeApps {
 }
 function Update-AndroidClock {
     $now = [DateTime]::Now
+    Update-AndroidHostIndicators
+    $stamp = $now.ToString('yyyyMMddHHmm')
+    if ($script:AndroidClockStamp -eq $stamp) { return }
+    $script:AndroidClockStamp = $stamp
     ($window.FindName('AndroidHomeClock')).Text = $now.ToString('HH:mm')
     ($window.FindName('AndroidSystemTime')).Text = $now.ToString('HH:mm')
     $culture = if ($isHe) { [Globalization.CultureInfo]::GetCultureInfo('he-IL') } else {
         [Globalization.CultureInfo]::GetCultureInfo('en-US')
     }
     ($window.FindName('AndroidHomeDate')).Text = $now.ToString('dddd, d MMMM', $culture)
-    Update-AndroidHostIndicators
 }
 
 function Set-AndroidCategory([string] $page) {
@@ -177,7 +180,7 @@ function Show-AndroidScreen([string] $page) {
 
 function Go-AndroidBack {
     if ($script:InlineAppInfoState) {
-        $script:InlineAppInfoState.Destination = 'allapps'
+        $script:InlineAppInfoState.Destination = $script:InlineAppInfoState.ReturnTo
         $script:InlineAppInfoState.Frame.Continue = $false
         return
     }

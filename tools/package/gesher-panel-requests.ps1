@@ -75,6 +75,7 @@ function Receive-PanelRequest([string] $Package = '') {
 
 # packages.list's install and update times (milliseconds since 1970, UTC), as local dates.
 function Get-AppInstallTimes([string] $pkg) {
+    if ($script:PrivateDesktop) { return $null }
     $packagesFile = Join-Path $root 'data/system/packages.list'
     if (-not (Test-Path -LiteralPath $packagesFile)) { return $null }
     foreach ($line in Get-Content -LiteralPath $packagesFile) {

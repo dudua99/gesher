@@ -76,12 +76,14 @@ function Show-AppIsolationMenu($button, [string] $pkg) {
     if ($script:IsBusy) { return }
     $menu = [System.Windows.Controls.ContextMenu]::new()
     $menu.PlacementTarget = $button
+    $menu.Style = $window.FindResource('GesherAppContextMenu')
     $menu.FlowDirection = $window.FlowDirection
     foreach ($option in @(
         @{Text = 'cp_app_isolation_restore'; Mode = 'isolated'},
         @{Text = 'cp_app_isolation_unisolated'; Mode = 'unisolated'}
     )) {
         $item = [System.Windows.Controls.MenuItem]::new()
+        $item.Style = $window.FindResource('GesherAppContextMenuItem')
         $item.Header = Get-GesherText $option.Text
         $item.Tag = @{ Package = $pkg; Mode = $option.Mode }
         $item.Add_Click({

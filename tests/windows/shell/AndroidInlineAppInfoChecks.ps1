@@ -7,6 +7,10 @@ $root = Join-Path $env:TEMP ('gesher-inline-appinfo-' + [Guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 $flowDirection = [System.Windows.FlowDirection]::LeftToRight
 $script:IsBusy = $false
+$script:AndroidPage = 'allapps'
+$script:PrivateDesktop = $false
+$script:IsolationTarget = $null
+function Show-AppIsolationMenu($button,[string]$pkg) { $script:IsolationTarget = $pkg }
 $script:InlineAppInfoState = $null
 $script:ViewState = @{ AppItems = @(
     [pscustomobject]@{
@@ -19,9 +23,6 @@ $script:OnAppLaunch = { param($package) }
 $script:OnAppProxy = { param($package) }
 $script:OnAppUninstall = { param($package) }
 $script:ResultPage = ''
-# The isolation menu belongs to the panel; App Info only has to route its package there.
-$script:IsolationPackage = $null
-function Show-AppIsolationMenu($button, [string] $pkg) { $script:IsolationPackage = $pkg }
 function Show-AndroidScreen([string]$page) { $script:ResultPage = $page }
 function Set-AppSeparateWindows([string]$package,[bool]$enabled) { }
 function Show-AppInfoDialog { param([string]$package,[switch]$FromList,[System.Windows.Window]$OwnerWindow) }
@@ -31,8 +32,6 @@ function Refresh-Dashboard { throw 'Unexpected dashboard refresh' }
 . (Join-Path $here 'gesher-panel-view.ps1')
 . (Join-Path $here 'gesher-android-appinfo.ps1')
 $window = New-PanelView 'dashboard' @{ PanelFlowDirection = $flowDirection }
-# As the panel sets it when the installed private runtime is present (gesher-app.exe).
-$window.Resources['AppIsolationVisibility'] = [System.Windows.Visibility]::Visible
 $window.ShowInTaskbar = $false
 $window.ShowActivated = $false
 $window.Left = -2500
@@ -65,19 +64,18 @@ $timer.Add_Tick({
             $script:Failure = "Missing App Info control: $name"
         }
     }
-    $isolationRow = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolationRow')
-    $isolation = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolation')
-    if (-not $isolationRow -or $isolationRow.Visibility -ne [System.Windows.Visibility]::Visible -or -not $isolation) {
-        $script:Failure = 'App Info does not offer isolation with the installed private runtime'
-    } elseif ($isolation.Content -cne (Get-GesherText 'cp_btn_app_isolation')) {
-        $script:Failure = 'App Info isolation action is not localized'
-    } else {
-        $isolation.RaiseEvent([System.Windows.RoutedEventArgs]::new([System.Windows.Controls.Button]::ClickEvent, $isolation))
-        if ($script:IsolationPackage -cne 'com.example.inline') {
-            $script:Failure = 'App Info isolation did not open the menu for its package'
+    try {
+        $isolation = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolation')
+        $storage = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoLocalStorage')
+        if (($isolation.Visibility -eq 'Visible') -ne $script:PrivateDesktop -or
+            ($storage.Visibility -eq 'Collapsed') -ne $script:PrivateDesktop) {
+            throw 'Wrong profile isolation or local cache visibility'
         }
-    }
-    Close-AndroidInlineAppInfo 'allapps'
+        if ($script:PrivateDesktop) {
+            $isolation.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent,$isolation))
+        }
+    } catch { $script:Failure = $_.Exception.Message }
+    finally { Close-AndroidInlineAppInfo }
 })
 $window.Show()
 try {
@@ -93,6 +91,18 @@ try {
     if ($script:InlineAppInfoState -or $script:ResultPage -ne 'allapps') {
         throw 'Inline App Info failed to return to the installed-apps Settings screen'
     }
+    $script:AndroidPage = 'home'
+    $script:PrivateDesktop = $true
+    $script:Observed = $false
+    $script:Ticks = 0
+    $script:ResultPage = $null
+    function Get-GesherAppProfileDirectory { throw 'Private app info attempted to read local data' }
+    $timer.Start()
+    Show-AndroidAppInfoWindow 'com.example.inline' -Inline
+    $timer.Stop()
+    if ($script:Failure) { throw $script:Failure }
+    if (-not $script:Observed -or $script:ResultPage -ne 'home' -or $script:IsolationTarget -cne 'com.example.inline' -or
+        $script:InlineAppInfoState -or $inlineHost.Content) { throw 'Private launcher App Info routing failed' }
     Write-Host 'PASS: functional App Info opens and closes inside the existing Settings window'
 } finally {
     $timer.Stop()

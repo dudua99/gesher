@@ -59,7 +59,7 @@
                                        FontSize="13" Foreground="#55616F" TextWrapping="Wrap"
                                        Margin="0,3,0,0"/>
                         </StackPanel>
-                        
+
                     </Grid>
                 </Button>
             </StackPanel>
@@ -88,7 +88,7 @@
                                    FontSize="13" Foreground="#55616F"
                                    TextWrapping="Wrap" Margin="0,3,0,0"/>
                     </StackPanel>
-                    
+
                 </Grid>
             </Button>
         </Border>

@@ -73,11 +73,11 @@
                                     <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" FontSize="15" FontWeight="SemiBold"
                                                Foreground="#222B3A" TextTrimming="CharacterEllipsis"
                                                MaxHeight="42" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
+                                    <TextBlock Text="{Binding Package}" FlowDirection="LeftToRight" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
                                                TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                     <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
-                                               ToolTip="{Binding ProxyText}" FontSize="12" Foreground="{StaticResource PrimaryBrush}"
-                                               TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                               FontSize="12" Foreground="#48596F" TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding ProxyText}" Margin="0,3,0,0"/>
                                 </StackPanel>
                                 <Path Grid.Column="2" Data="M8,4 L15,12 L8,20"
                                       Stroke="#53647C" StrokeThickness="2.2" StrokeStartLineCap="Round"

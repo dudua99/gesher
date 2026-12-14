@@ -90,6 +90,10 @@ function Show-ModernConfirmDialog {
 
     $dialog = New-PanelView 'confirm' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg) }
     $dialog.Resources['PanelConfirmStyle'] = $dialog.Resources[$btnStyle]
+    $work = [System.Windows.SystemParameters]::WorkArea
+    $dialog.MaxHeight = [Math]::Min(700.0, $work.Height)
+    $dialog.Width = [Math]::Min($dialog.Width, $work.Width)
+    $dialog.FindName('AndroidConfirmScroll').MaxHeight = [Math]::Max(60.0, [Math]::Min(430.0, $work.Height - 285.0))
     # Set literal strings after XAML loading: XML attributes normalize newlines
     # and tabs, and XAML can interpret a leading brace as a markup extension.
     $dialog.Title = $Title
@@ -292,9 +296,18 @@ function Show-ModernMessageDialog {
     $badgeFg = if ($IsError) { '#BA1A1A' } else { '#415F91' }
 
     $dialog = New-PanelView 'message' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg); PanelBadgeForeground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeFg); PanelMessageSymbol = $(if ($IsError) { '!' } else { 'i' }) }
+    $work = [System.Windows.SystemParameters]::WorkArea
+    $dialog.Width = [Math]::Min($dialog.Width, $work.Width)
+    $dialog.FindName('DialogMessageScroll').MaxHeight = [Math]::Max(60.0, [Math]::Min(480.0, $work.Height - 180.0))
     $dialog.Title = $Title
     $dialog.FindName('DialogMessage').Text = $Message
     $dialog.FindName('BtnOk').Content = Get-GesherText 'cp_dialog_ok'
+    $diagnostics = $dialog.FindName('BtnDiagnostics')
+    if ($IsError) {
+        $diagnostics.Visibility = 'Visible'
+        $diagnostics.Content = Get-GesherText 'cp_btn_export_logs'
+        $diagnostics.Add_Click({ Start-PanelDiagnostics 'Export' })
+    }
     $dialog.Owner = $window
     if ($window.Icon) { $dialog.Icon = $window.Icon }
     $btnOk = $dialog.FindName('BtnOk')

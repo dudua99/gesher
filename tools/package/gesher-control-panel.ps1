@@ -231,11 +231,6 @@ $btnMicrogSettings.Add_Click({
 . (Join-Path $here 'gesher-panel-support.ps1')
 
 # Attach click events through visual tree dispatcher
-$window.Resources['AppIsolationVisibility'] = if (Test-Path -LiteralPath (Join-Path $here 'gesher-app.exe')) {
-    [System.Windows.Visibility]::Visible
-} else {
-    [System.Windows.Visibility]::Collapsed
-}
 $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
     param($sender, $e)
     $box = $e.OriginalSource -as [System.Windows.Controls.CheckBox]
@@ -309,7 +304,7 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         if ($pkg -eq '__gesher_settings__') {
             Show-AndroidScreen 'settings'
             $e.Handled = $true
-        } elseif ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
+        } elseif ($pkg -cmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z') {
             & $script:OnAppLaunch $pkg
             $e.Handled = $true
         }
@@ -381,8 +376,7 @@ Update-AndroidHomeApps
 Update-AndroidClock
 Show-AndroidScreen 'home'
 $script:LiveTimer.Add_Tick({
-    if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
-    elseif ($script:AndroidPage -in @('battery','bluetooth')) { Update-AndroidHostIndicators }
+    if ($window.IsVisible -and $window.WindowState -ne 'Minimized') { Update-AndroidClock }
     if ($script:AndroidPage -eq 'recents' -and [DateTime]::UtcNow -ge $script:AndroidRecentRefreshAt) {
         Update-AndroidRecentApps
     }

@@ -19,7 +19,7 @@ function Get-InstalledApps([hashtable] $ReadStamps = $null) {
             $metadata = Join-Path $directory.FullName 'metadata.properties'
             if (-not (Test-Path -LiteralPath $metadata -PathType Leaf)) { continue }
             $properties = @{}
-            foreach ($line in Get-Content -LiteralPath $metadata) {
+            foreach ($line in Get-Content -LiteralPath $metadata -Encoding UTF8) {
                 if ($line -match '^([a-z_]+)=(.*)$') { $properties[$Matches[1]] = ConvertFrom-PropertiesEscapes $Matches[2] }
             }
             $icon = Join-Path $directory.FullName 'icon.ico'
