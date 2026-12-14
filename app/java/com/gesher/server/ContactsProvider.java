@@ -186,7 +186,7 @@ final class ContactsProvider extends ContentProvider {
     private static final String MIME_POSTAL =
             ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE;
 
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
     private static Locale sPhonebookLocale;
     private static AlphabeticIndex.ImmutableIndex<Void> sPhonebookIndex;
     private static final Uri NOTIFY_URI = ContactsContract.AUTHORITY_URI;
@@ -403,6 +403,7 @@ final class ContactsProvider extends ContentProvider {
     private final File mDatabase;
     private final ContentProviders.RegisteredProvider mRegistration;
     private final Object mDbLock = new Object();
+    private final ContactablesNameIndex mContactablesNames = new ContactablesNameIndex();
     private boolean mStrictPhoneComparison;
     private int mPhoneMinMatch;
     private SQLiteDatabase mDb;
@@ -523,6 +524,11 @@ final class ContactsProvider extends ContentProvider {
             }
             SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(mDatabase, null);
             try {
+                // Keep phone-prefix matching in the query's own SQLite snapshot.
+                // The raw spelling can contain separators, keypad letters or
+                // non-ASCII digits; data4 separately holds its E.164 form.
+                db.setCustomScalarFunction("GESHER_NORMALIZE_PHONE_NUMBER",
+                        value -> value == null ? null : PhoneNumberUtils.normalizeNumber(value));
                 db.execSQL("PRAGMA foreign_keys = ON;");
                 int oldVersion = db.getVersion();
                 if (oldVersion < DB_VERSION) {
@@ -696,9 +702,14 @@ final class ContactsProvider extends ContentProvider {
                 + " data BLOB, UNIQUE(account_name, account_type))");
         ProfileStatusUpdates.createTables(db);
         createIndexesAndViews(db);
+        ContactablesNameIndex.create(db);
     }
 
     private static void onUpgradeDatabase(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion == 1 && newVersion == 2) {
+            ContactablesNameIndex.create(db);
+            return;
+        }
         throw new IllegalStateException("No Contacts schema upgrade from " + oldVersion
                 + " to " + newVersion);
     }
@@ -1532,6 +1543,13 @@ final class ContactsProvider extends ContentProvider {
         Cursor cursor;
         synchronized (mDbLock) {
             SQLiteDatabase db = openDatabase();
+            if (match == CONTACTABLES_FILTER && !whereArgs.isEmpty()) {
+                // The final Contactables argument is the raw name filter.
+                // Build/refresh its index and normalize it under the same
+                // provider lock used by mutations and the final SQL query.
+                int nameArgument = whereArgs.size() - 1;
+                whereArgs.set(nameArgument, mContactablesNames.prepare(db, whereArgs.get(nameArgument)));
+            }
             if (!whereArgs.isEmpty()) {
                 effArgs = ContactsProviderSupport.prependArgs(effArgs, whereArgs.toArray(String[]::new));
             }
@@ -1742,6 +1760,7 @@ final class ContactsProvider extends ContentProvider {
             boolean committed = false;
             try {
                 results = super.applyBatch(operations);
+                if (outermost) mContactablesNames.onMutation(db);
                 db.setTransactionSuccessful();
                 committed = true;
             } finally {
@@ -1766,6 +1785,14 @@ final class ContactsProvider extends ContentProvider {
         return results;
     }
 
+    private void setMutationSuccessful(SQLiteDatabase db) {
+        // SQLiteCursor executes and refills after query() returns. Commit the
+        // name index with its source rows so those reads never combine new
+        // Data with an old FTS index. A batch flushes once at its outer commit.
+        if (mBatchDepth == 0) mContactablesNames.onMutation(db);
+        db.setTransactionSuccessful();
+    }
+
     @Override
     public Uri insert(Uri uri, ContentValues values) {
         Uri result;
@@ -1776,7 +1803,7 @@ final class ContactsProvider extends ContentProvider {
             db.beginTransaction();
             try {
                 result = insertLocked(db, uri, values);
-                db.setTransactionSuccessful();
+                setMutationSuccessful(db);
                 if (result != null) {
                     profileChanged = isProfileRequest(uri, sUriMatcher.match(uri))
                             || isProfileRequest(result, sUriMatcher.match(result));
@@ -1809,7 +1836,7 @@ final class ContactsProvider extends ContentProvider {
                         profileChanged |= isProfileRequest(result, sUriMatcher.match(result));
                     }
                 }
-                db.setTransactionSuccessful();
+                setMutationSuccessful(db);
                 if (inserted > 0) notifyNow = markMutation(uri, profileChanged);
             } finally {
                 db.endTransaction();
@@ -2028,7 +2055,7 @@ final class ContactsProvider extends ContentProvider {
             db.beginTransaction();
             try {
                 count = updateLocked(db, match, uri, values, selection, selectionArgs);
-                db.setTransactionSuccessful();
+                setMutationSuccessful(db);
                 if (count > 0) notifyNow = markMutation(uri, profileChanged);
             } finally {
                 db.endTransaction();
@@ -2357,7 +2384,7 @@ final class ContactsProvider extends ContentProvider {
             db.beginTransaction();
             try {
                 count = deleteLocked(db, match, uri, selection, selectionArgs);
-                db.setTransactionSuccessful();
+                setMutationSuccessful(db);
                 if (count > 0) notifyNow = markMutation(uri, profileChanged);
             } finally {
                 db.endTransaction();
@@ -2762,7 +2789,7 @@ final class ContactsProvider extends ContentProvider {
                 db.beginTransaction();
                 try {
                     storeProfilePhoto(db, rawId, photo, !syncAdapter);
-                    db.setTransactionSuccessful();
+                    setMutationSuccessful(db);
                 } finally {
                     db.endTransaction();
                 }
@@ -2975,46 +3002,21 @@ final class ContactsProvider extends ContentProvider {
         Collections.addAll(whereArgs, MIME_PHONE, MIME_EMAIL);
         if (filter == null) return;
 
-        String prefix = callablePrefix(filter);
         ArrayList<String> matches = new ArrayList<>();
         matches.add("contact_id IN (SELECT contact_id FROM view_data AS email_data"
-                + " WHERE email_data.mimetype = ? AND email_data.data1 LIKE ? ESCAPE '\\')");
-        Collections.addAll(whereArgs, MIME_EMAIL, prefix);
-        Set<Long> phoneContacts = contactsWithPhoneStartingWith(filter);
-        if (!phoneContacts.isEmpty()) {
-            matches.add("contact_id IN (" + joinIds(phoneContacts) + ")");
-        }
-        matches.add(displayNameMatch(prefix, whereArgs));
-        qb.appendWhereStandalone(String.join(" OR ", matches));
-    }
-
-    /** Contacts with a phone number whose normalized form starts with the normalized filter. */
-    private Set<Long> contactsWithPhoneStartingWith(String filter) {
+                + " WHERE email_data.mimetype = ? AND email_data.data1 LIKE ?)");
+        // Contactables follows ContactsProvider2's LIKE pattern semantics;
+        // binding the value preserves those semantics without SQL interpolation.
+        Collections.addAll(whereArgs, MIME_EMAIL, filter + "%");
         String number = PhoneNumberUtils.normalizeNumber(filter);
-        Set<Long> contacts = new HashSet<>();
-        if (number.isEmpty()) return contacts;
-        synchronized (mDbLock) {
-            try (Cursor c = openDatabase().rawQuery(
-                    "SELECT contact_id, data1 FROM view_data WHERE mimetype = ? AND contact_id IS NOT NULL",
-                    new String[] {MIME_PHONE})) {
-                while (c.moveToNext()) {
-                    String stored = c.getString(1);
-                    if (stored != null && PhoneNumberUtils.normalizeNumber(stored).startsWith(number)) {
-                        contacts.add(c.getLong(0));
-                    }
-                }
-            }
+        if (!number.isEmpty()) {
+            matches.add("contact_id IN (SELECT contact_id FROM view_phone_lookup"
+                    + " WHERE normalized_number LIKE ? OR GESHER_NORMALIZE_PHONE_NUMBER(number) LIKE ?)");
+            Collections.addAll(whereArgs, number + "%", number + "%");
         }
-        return contacts;
-    }
-
-    private static String joinIds(Collection<Long> ids) {
-        StringBuilder sb = new StringBuilder();
-        for (long id : ids) {
-            if (sb.length() > 0) sb.append(',');
-            sb.append(id);
-        }
-        return sb.toString();
+        matches.add("contact_id IN (SELECT docid FROM contactables_name_index WHERE name MATCH ?)");
+        whereArgs.add(filter);
+        qb.appendWhereStandalone(String.join(" OR ", matches));
     }
 
     /** Matches a row whose contact's display name or alternate name starts, or has a word starting, with the prefix. */
