@@ -1,10 +1,8 @@
 # <sha> <label>; "baseline" is the reference dump, "structural" commits must match it.
 # "ref:<sha>" compares a commit with that listed commit: the view dump byte for byte and
-# the composed panel AST (#817: each merged head commit against the same change made on
-# 914a1bb7, before the restructuring).
-6d828821c75dbfea09de4c386791d9dc38b5cafd reference merge upstream/main into 914a1bb7
-42a76368b274257238d2c98f67d929aeef96c8d4 merge upstream/main into head ref:6d828821c75dbfea09de4c386791d9dc38b5cafd +renames-style-key
-334153f000448fedad1fec833a6c96c7b0005f84 reference test App Info isolation (before the fix)
-32485e3f1679db68c5849f21fe1553cb9cb62fa0 test App Info isolation (before the fix)
-565d8a7102bed543c1edf686ba00c4f93df197ba reference fix App Info isolation
-a64b2368c6eea163223adc33ff473cd479f4f0ac fix App Info isolation ref:565d8a7102bed543c1edf686ba00c4f93df197ba +renames-style-key +shots
+# the composed panel AST (#817 round 2: each merged head commit against the same change made
+# on ref/control-center-781-main, before the restructuring).
+e84763df605e2fc527ddba40a72b2d759527c921 reference merge #781 head f383af85 into ref/control-center-781-main
+4099c9926986ffa8dc2137f25706b939c00487b6 merge #781 head f383af85 into head ref:e84763df605e2fc527ddba40a72b2d759527c921 +renames-style-key
+befe361198f395097f43901cd4932b7d4671a69f reference fix l10n catalog
+8da312d3ec3a0f80d27818603516de9bca0993cd fix l10n catalog ref:befe361198f395097f43901cd4932b7d4671a69f +renames-style-key +shots

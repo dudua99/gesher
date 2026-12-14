@@ -237,12 +237,17 @@ foreach ($language in 'en', 'he') {
     $info.FindName('AppInfoLabel').Text = $maps.Label
     $info.FindName('AppInfoPackage').Text = $maps.Package
     $info.FindName('AppInfoLaunch').Visibility = $maps.LaunchVisibility
+    # #781 on Gesher 0.4.0: Show-AndroidAppInfoWindow shows local storage without the private runtime.
+    $localStorage = $info.FindName('AppInfoLocalStorage')
+    if ($localStorage) { $localStorage.Visibility = 'Visible' }
     try { Show-Offscreen $info 412 824; Save-Screen $info $language 'appinfo' } finally { $info.Close() }
 
     # App Info as the installed private runtime shows it (#644 isolation), when the commit has it:
-    # Show-AndroidAppInfoWindow shows this row when the panel's AppIsolationVisibility is Visible.
+    # a64b2368 shows AppInfoIsolationRow; #781 on Gesher 0.4.0 shows the AppInfoIsolation button
+    # and leaves local storage collapsed ($script:PrivateDesktop in Show-AndroidAppInfoWindow).
     $info = New-PanelView 'appinfo' @{ PanelFlowDirection = [Windows.FlowDirection]$flowDirection }
     $isolationRow = $info.FindName('AppInfoIsolationRow')
+    if (-not $isolationRow -and $info.FindName('AppInfoLocalStorage')) { $isolationRow = $info.FindName('AppInfoIsolation') }
     if ($isolationRow) {
         $isolationRow.Visibility = 'Visible'
         $info.Title = $maps.Label
