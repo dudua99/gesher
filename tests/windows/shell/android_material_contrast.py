@@ -47,8 +47,25 @@ def decorative(element):
             return True
     return False
 
-def inspect(path):
+INCLUDE = "{urn:gesher:panel-view}Include"
+
+def compose(path):
+    """The view as gesher-panel-view.ps1 builds it: each page include replaced by its page."""
     root = ET.parse(path).getroot()
+    pending = [root]
+    while pending:
+        parent = pending.pop()
+        for index, child in enumerate(list(parent)):
+            if child.tag == INCLUDE:
+                page = ET.parse(path.parent / f"gesher-panel-page-{child.get('Page')}.xaml").getroot()
+                parent.remove(child)
+                parent.insert(index, page)
+                child = page
+            pending.append(child)
+    return root
+
+def inspect(path):
+    root = compose(path)
     parent = {child: element for element in root.iter() for child in element}
     checked, failed = 0, []
     for element in root.iter():
@@ -84,7 +101,9 @@ def main():
         if tag(brush) == "SolidColorBrush":
             BRUSHES[brush.get("{http://schemas.microsoft.com/winfx/2006/xaml}Key")] = brush.get("Color")
     checked, failures = 0, []
-    for path in sorted(folder.glob("gesher-panel-*.xaml")):
+    views = [path for path in sorted(folder.glob("gesher-panel-*.xaml"))
+             if not path.name.startswith("gesher-panel-page-") and path.name != "gesher-panel-theme.xaml"]
+    for path in views:
         n, problems = inspect(path)
         checked += n
         failures.extend(problems)
