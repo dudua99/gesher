@@ -27,6 +27,8 @@ struct HeadsUpRequest {
   std::u16string launch_arguments;
   std::vector<HeadsUpAction> actions;
   bool high_priority = false;
+  // Refresh an existing surface/queued item without starting another alert.
+  bool update_only = false;
 };
 
 bool AndroidHeadsUpEnabled();
