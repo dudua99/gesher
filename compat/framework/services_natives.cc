@@ -31,6 +31,7 @@
 #include <cstdio>
 
 #include "core_jni_helpers.h"
+#include "gesher_jni.h"
 #include "services_zygote.h"
 #include "services_dexopt_watch.h"
 
