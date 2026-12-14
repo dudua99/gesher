@@ -91,6 +91,14 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         if ($script:IsBusy) { return }
         & $script:OnAppProxy $pkg
     })
+    # Only the installed private runtime isolates apps; the panel says so in AppIsolationVisibility.
+    if ($window.Resources['AppIsolationVisibility'] -eq [System.Windows.Visibility]::Visible) {
+        $info.FindName('AppInfoIsolationRow').Visibility = [System.Windows.Visibility]::Visible
+    }
+    $info.FindName('AppInfoIsolation').Add_Click({
+        param($sender)
+        Show-AppIsolationMenu $sender $pkg
+    })
     $info.FindName('AppInfoPermissions').Add_Click({
         if ($script:IsBusy) { return }
         $dialogOwner = if ($Inline) { $window } else { $info }
