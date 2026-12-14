@@ -31,10 +31,11 @@ namespace Gesher {
                 if (++visited > MaxVisited) { result.Limited = true; return; }
                 try {
                     var dir = new DirectoryInfo(item.Item1);
-                    if (!dir.Exists || IsLink(dir)) continue;
+                    if (!dir.Exists) continue;
+                    if (IsLink(dir)) { result.Limited = true; continue; }
                     foreach (var child in dir.EnumerateFileSystemInfos()) {
                         if (++visited > MaxVisited) { result.Limited = true; return; }
-                        if (IsLink(child)) continue;
+                        if (IsLink(child)) { result.Limited = true; continue; }
                         var nested = item.Item2 ||
                             (string.Equals(dir.FullName, baseDir, StringComparison.OrdinalIgnoreCase) &&
                              (child.Name.Equals("cache", StringComparison.OrdinalIgnoreCase) ||
@@ -48,11 +49,11 @@ namespace Gesher {
                                 var bytes = file.Length;
                                 result.TotalBytes += bytes;
                                 if (nested) result.CacheBytes += bytes;
-                            } catch (IOException) { }
+                            } catch (IOException) { result.Limited = true; }
                         }
                     }
-                } catch (UnauthorizedAccessException) { }
-                  catch (IOException) { }
+                } catch (UnauthorizedAccessException) { result.Limited = true; }
+                  catch (IOException) { result.Limited = true; }
             }
         }
 
@@ -60,7 +61,15 @@ namespace Gesher {
             return Task.Run(() => {
                 var result = new AppStorageResult();
                 int visited = 0;
-                if (Directory.Exists(appDir)) Scan(Path.GetFullPath(appDir), appDir, result, false, ref visited);
+                try {
+                    var attributes = File.GetAttributes(appDir);
+                    if ((attributes & FileAttributes.Directory) == 0 ||
+                        (attributes & FileAttributes.ReparsePoint) != 0) result.Limited = true;
+                    else Scan(Path.GetFullPath(appDir), appDir, result, false, ref visited);
+                } catch (FileNotFoundException) { }
+                  catch (DirectoryNotFoundException) { }
+                  catch (UnauthorizedAccessException) { result.Limited = true; }
+                  catch (IOException) { result.Limited = true; }
                 return result;
             });
         }
@@ -69,6 +78,14 @@ namespace Gesher {
         // Skip symlinks and reparse points rather than following them into host paths.
         public static Task<bool> ClearCacheAsync(string appDir) {
             return Task.Run(() => {
+                try {
+                    var attributes = File.GetAttributes(appDir);
+                    if ((attributes & FileAttributes.Directory) == 0 ||
+                        (attributes & FileAttributes.ReparsePoint) != 0) return false;
+                } catch (FileNotFoundException) { return true; }
+                  catch (DirectoryNotFoundException) { return true; }
+                  catch (UnauthorizedAccessException) { return false; }
+                  catch (IOException) { return false; }
                 bool success = true;
                 foreach (string folder in new [] {"cache", "code_cache"}) {
                     var cache = Path.Combine(appDir, folder);
