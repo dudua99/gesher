@@ -2,7 +2,10 @@
 # "ref:<sha>" compares a commit with that listed commit: the view dump byte for byte and
 # the composed panel AST (#817 round 2: each merged head commit against the same change made
 # on ref/control-center-781-main, before the restructuring).
+f383af858945aed704f757f6e5b15735fe1a580e pr781 head (shishko)
 e84763df605e2fc527ddba40a72b2d759527c921 reference merge #781 head f383af85 into ref/control-center-781-main
 4099c9926986ffa8dc2137f25706b939c00487b6 merge #781 head f383af85 into head ref:e84763df605e2fc527ddba40a72b2d759527c921 +renames-style-key
 befe361198f395097f43901cd4932b7d4671a69f reference fix l10n catalog
-8da312d3ec3a0f80d27818603516de9bca0993cd fix l10n catalog ref:befe361198f395097f43901cd4932b7d4671a69f +renames-style-key +shots
+8da312d3ec3a0f80d27818603516de9bca0993cd fix l10n catalog ref:befe361198f395097f43901cd4932b7d4671a69f +renames-style-key
+aea2d8da4fcce98a13371459815fe42dbf7198f2 reference test dialog work-area model
+2eecbd02a8067e13391ca72293db1b3f32ecc90a test dialog work-area model ref:aea2d8da4fcce98a13371459815fe42dbf7198f2 +renames-style-key +shots

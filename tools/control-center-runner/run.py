@@ -44,7 +44,7 @@ CI_SCRIPT = re.compile(r'^tests/windows/shell/(ControlPanel\w*|ControlCenter\w*|
                        r'CameraImagePickerChecks|InstallErrorChecks|UiLocalizationChecks)\.ps1$')
 TIMEOUT = 900
 # The parts of a commit its Control Center checks read (no symbolic links in them).
-EXPORTED = ('tools', 'tests/windows', '.github', 'app/java', 'compat/windows', 'compat/locale', 'docs')
+EXPORTED = ('tools', 'tests/windows', '.github', 'app/java', 'compat', 'docs')
 
 
 def read_commits():
