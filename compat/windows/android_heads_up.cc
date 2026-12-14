@@ -15,6 +15,7 @@
 #include "android_heads_up.h"
 #include <windows.h>
 #include <windowsx.h>
+#include <shellapi.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <algorithm>
@@ -27,6 +28,7 @@
 
 extern "C" void gesher_toast_activated(const wchar_t*, const wchar_t*,
                                        const wchar_t*, const wchar_t*);
+extern "C" int gesher_toast_enabled(const wchar_t*);
 
 namespace gesher {
 namespace windows {
@@ -178,14 +180,21 @@ void Paint(HWND hwnd) {
   EndPaint(hwnd, &ps);
 }
 
-bool DisplayCurrent() {
-  if (!g_current) return true;
+bool PopupAllowed(const HeadsUpRequest& request) {
+  QUERY_USER_NOTIFICATION_STATE state{};
+  // The custom surface must respect host presentation/full-screen/lock state
+  // as well as the same app/user/policy setting as the retained Windows toast.
+  return SUCCEEDED(SHQueryUserNotificationState(&state)) &&
+      state == QUNS_ACCEPTS_NOTIFICATIONS && gesher_toast_enabled(W(request.app_id));
+}
+long DisplayCurrent(bool restartTimer = true) {
+  if (!g_current || !PopupAllowed(*g_current)) return S_FALSE;
   if (!g_popup) {
     g_popup = CreateWindowExW(
         WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
         L"GesherAndroidHeadsUp", L"", WS_POPUP,
         0, 0, kWidth, 155, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
-    if (!g_popup) return false;
+    if (!g_popup) return E_FAIL;
   }
   g_height = g_current->actions.empty() ? 145 : 187;
   HWND foreground = GetForegroundWindow();
@@ -201,19 +210,22 @@ bool DisplayCurrent() {
   const int y = mi.rcWork.top + kMargin;
   HRGN clip = CreateRoundRectRgn(0, 0, g_width + 1, g_height + 1, 36, 36);
   if (clip && !SetWindowRgn(g_popup, clip, TRUE)) DeleteObject(clip);
-  SetWindowPos(g_popup, HWND_TOPMOST, x, y, g_width, g_height,
-               SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+  if (!SetWindowPos(g_popup, HWND_TOPMOST, x, y, g_width, g_height,
+                   SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) return E_FAIL;
   InvalidateRect(g_popup, nullptr, TRUE);
-  SetTimer(g_popup, kExpire, g_current->high_priority ? 7500 : 5500, nullptr);
-  return true;
+  if (restartTimer && !SetTimer(g_popup, kExpire,
+                               g_current->high_priority ? 7500 : 5500, nullptr)) return E_FAIL;
+  return S_OK;
 }
 void Next() {
   if (g_popup) { KillTimer(g_popup, kExpire); ShowWindow(g_popup, SW_HIDE); }
   g_current.reset();
-  if (!g_pending.empty()) {
+  while (!g_pending.empty()) {
     g_current.reset(new HeadsUpRequest(std::move(g_pending.front())));
     g_pending.pop_front();
-    if (!DisplayCurrent()) Next();
+    if (DisplayCurrent() == S_OK) return;
+    if (g_popup) { KillTimer(g_popup, kExpire); ShowWindow(g_popup, SW_HIDE); }
+    g_current.reset();
   }
 }
 void Activate(const std::u16string& arguments) {
@@ -229,6 +241,9 @@ LRESULT CALLBACK PopupProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam
     case WM_PAINT: Paint(hwnd); return 0;
     case WM_TIMER:
       if (wparam == kExpire) { Next(); return 0; }
+      break;
+    case WM_SETTINGCHANGE:
+      if (g_current && !PopupAllowed(*g_current)) Next();
       break;
     case WM_LBUTTONUP: {
       if (!g_current) return 0;
@@ -260,19 +275,26 @@ LRESULT CALLBACK DispatcherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (!command) return 0;
   LONG outcome = S_OK;
   if (command->kind == Command::Show) {
-    if (g_current && Same(*g_current, command->request)) {
+    if (!PopupAllowed(command->request)) {
+      g_pending.erase(std::remove_if(g_pending.begin(), g_pending.end(),
+          [&](const HeadsUpRequest& queued) { return Same(queued, command->request); }), g_pending.end());
+      if (g_current && Same(*g_current, command->request)) Next();
+    } else if (g_current && Same(*g_current, command->request)) {
       *g_current = command->request;
-      if (!DisplayCurrent()) outcome = E_FAIL;
+      outcome = DisplayCurrent(!command->request.update_only);
+      if (outcome != S_OK) Next();
     } else {
       auto match = std::find_if(g_pending.begin(), g_pending.end(),
           [&](const HeadsUpRequest& queued) { return Same(queued, command->request); });
       if (match != g_pending.end()) *match = command->request;
+      else if (command->request.update_only) { /* No existing alert to refresh. */ }
       else if (g_current) {
         if (g_pending.size() == kMaxQueued) g_pending.pop_front();
         g_pending.push_back(command->request);
       } else {
         g_current.reset(new HeadsUpRequest(command->request));
-        if (!DisplayCurrent()) { g_current.reset(); outcome = E_FAIL; }
+        outcome = DisplayCurrent();
+        if (outcome != S_OK) Next();
       }
     }
   } else {
@@ -286,6 +308,9 @@ LRESULT CALLBACK DispatcherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         ? g_current->app_id == id.app_id
         : SameKey(*g_current, id.app_id, id.tag, id.group))) Next();
   }
+  // A host policy suppression is successful quiet delivery to Action Center,
+  // not a rendering error that should trigger another native banner.
+  if (outcome == S_FALSE) outcome = S_OK;
   if (command->completion) {
     command->completion->status = outcome;
     if (command->completion->ready) SetEvent(command->completion->ready);
@@ -294,9 +319,11 @@ LRESULT CALLBACK DispatcherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 DWORD WINAPI UiThread(void* raw) {
   HANDLE ready = static_cast<HANDLE>(raw);
+  HRESULT apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   Gdiplus::GdiplusStartupInput input;
   ULONG_PTR token = 0;
-  g_gdi_ready = Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok;
+  g_gdi_ready = SUCCEEDED(apartment) &&
+      Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok;
   WNDCLASSW popup{};
   popup.style = CS_DROPSHADOW;
   popup.hInstance = GetModuleHandleW(nullptr);
@@ -320,6 +347,7 @@ DWORD WINAPI UiThread(void* raw) {
   g_dispatch.store(nullptr);
   if (g_popup) DestroyWindow(g_popup);
   if (g_gdi_ready) Gdiplus::GdiplusShutdown(token);
+  if (SUCCEEDED(apartment)) CoUninitialize();
   return 0;
 }
 HWND Dispatcher() {
@@ -374,6 +402,7 @@ bool AndroidHeadsUpEnabled() {
 long ShowAndroidHeadsUp(const HeadsUpRequest& request) {
   if (request.app_id.empty() || request.launch_arguments.empty() ||
       request.launch_arguments.size() > 8192) return E_INVALIDARG;
+  if (request.update_only && !g_dispatch.load()) return S_OK;
   Command* command = new Command{};
   command->kind = Command::Show;
   command->request = request;
