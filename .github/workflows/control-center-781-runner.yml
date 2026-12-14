@@ -43,8 +43,14 @@ jobs:
           name: control-center-runner-${{ github.sha }}
           path: out/control-center-runner/
           if-no-files-found: warn
-      - name: Publish screenshots as a draft release
+      - name: Hebrew screens are right-to-left
+        id: rtl
         if: ${{ always() && hashFiles('out/control-center-runner/shots/*.png') != '' }}
+        run: |
+          python -m pip install --disable-pip-version-check pillow==13.0.0
+          python tools/control-center-runner/check_rtl_shots.py out/control-center-runner/shots
+      - name: Publish screenshots as a draft release
+        if: ${{ !cancelled() && steps.rtl.outcome == 'success' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
