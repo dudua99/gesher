@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $here = if ($PSScriptRoot) { $PSScriptRoot } elseif ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { (Resolve-Path (Join-Path $PWD 'tools/package')).Path }
 . (Join-Path $here 'gesher-runtime-files.ps1')
 $root = Set-GesherProfileEnvironment $here
+$script:PublicShellRoot = Join-Path $root 'public-shell'
 
 # One Control Center. A second start (the Start menu again, or an app's "App info", which
 # the system server answers by writing the package here and opening the panel:
@@ -53,6 +54,8 @@ $script:ProxyFile = Join-Path $root 'data/system/proxy.properties'
 $script:CameraFile = Join-Path $root 'data/system/camera.properties'
 # Gesher's PC non-system storage settings: pc_storage_enabled=true|false, pc_drives=D,E,...
 $script:PcStorageFile = Join-Path $root 'data/system/pc-storage.properties'
+# The installed private runtime keeps these settings and requests; the panel reads a local cache.
+. (Join-Path $here 'gesher-panel-private-desktop.ps1')
 
 $isHe = ($script:GesherUiLanguage -eq 'he')
 $flowDirection = if ($isHe) { 'RightToLeft' } else { 'LeftToRight' }
@@ -228,6 +231,11 @@ $btnMicrogSettings.Add_Click({
 . (Join-Path $here 'gesher-panel-support.ps1')
 
 # Attach click events through visual tree dispatcher
+$window.Resources['AppIsolationVisibility'] = if (Test-Path -LiteralPath (Join-Path $here 'gesher-app.exe')) {
+    [System.Windows.Visibility]::Visible
+} else {
+    [System.Windows.Visibility]::Collapsed
+}
 $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
     param($sender, $e)
     $box = $e.OriginalSource -as [System.Windows.Controls.CheckBox]
@@ -247,6 +255,8 @@ $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windo
             & $script:OnAppLaunch $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_app_info')) {
             & $script:OnAppDetails $pkg
+        } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_app_isolation')) {
+            Show-AppIsolationMenu $btn $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_uninstall')) {
             & $script:OnAppUninstall $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_proxy')) {

@@ -17,7 +17,10 @@ function Get-FileStamp([string] $path, [hashtable] $ReadStamps = $null) {
 }
 
 function Get-StateStamp {
+    Sync-PrivateDesktopState
     return (@(
+        Get-PrivateDeviceStatus
+        Get-PublicAppStamp
         Get-FileStamp (Join-Path $root 'data/system/gesher-device.ready')
         Get-FileStamp (Join-Path $root 'data/system/packages.list')
         Get-FileStamp (Join-Path $root 'microg.enabled')

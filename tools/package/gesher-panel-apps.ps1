@@ -2,9 +2,41 @@
 # The installed apps: the catalog read from the runtime data, their icons, and the Apps list and its filter.
 # Dot-sourced by gesher-control-panel.ps1, so it shares the panel's script scope.
 
+# A stamp of the apps the installed private runtime publishes for the desktop.
+function Get-PublicAppStamp {
+    if (-not (Test-Path -LiteralPath $script:PublicShellRoot -PathType Container)) { return '-' }
+    return (@(Get-ChildItem -LiteralPath $script:PublicShellRoot -Directory | Sort-Object Name | ForEach-Object {
+        $metadata = Join-Path $_.FullName 'metadata.properties'
+        if (Test-Path -LiteralPath $metadata -PathType Leaf) { $_.Name + ':' + (Get-FileStamp $metadata) }
+    }) -join '|')
+}
 # Helper to read installed applications
 function Get-InstalledApps([hashtable] $ReadStamps = $null) {
     $apps = [System.Collections.Generic.List[PSObject]]::new()
+    if (Test-Path -LiteralPath $script:PublicShellRoot -PathType Container) {
+        foreach ($directory in Get-ChildItem -LiteralPath $script:PublicShellRoot -Directory) {
+            if ($directory.Name -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z') { continue }
+            $metadata = Join-Path $directory.FullName 'metadata.properties'
+            if (-not (Test-Path -LiteralPath $metadata -PathType Leaf)) { continue }
+            $properties = @{}
+            foreach ($line in Get-Content -LiteralPath $metadata) {
+                if ($line -match '^([a-z_]+)=(.*)$') { $properties[$Matches[1]] = ConvertFrom-PropertiesEscapes $Matches[2] }
+            }
+            $icon = Join-Path $directory.FullName 'icon.ico'
+            if ($null -ne $ReadStamps) {
+                $null = Get-FileStamp $metadata $ReadStamps
+                $null = Get-FileStamp $icon $ReadStamps
+                $null = Get-FileStamp (Join-Path $directory.FullName 'shortcut.properties') $ReadStamps
+                $null = Get-FileStamp (Join-Path $directory.FullName 'no-launcher-activity') $ReadStamps
+            }
+            $apps.Add([PSCustomObject]@{
+                Package = $directory.Name; Label = $(if ($properties.label) { $properties.label } else { $directory.Name })
+                IconPath = $(if (Test-Path -LiteralPath $icon) { $icon } else { $null })
+                Launchable = $properties.launcher -ceq 'true'; IconCandidates = @($metadata, $icon); ShellDir = $directory.FullName
+            })
+        }
+        if ($apps.Count) { return $apps }
+    }
     $packagesFile = Join-Path $root 'data/system/packages.list'
     if (-not (Test-Path -LiteralPath $packagesFile)) { return $apps }
 
@@ -95,7 +127,7 @@ function Update-AppsView($installed, [hashtable] $ReadStamps = $null) {
     $appFiles.Add($icoFile)
     [void]$watched.Add($icoFile)
     $signature = @(foreach ($app in $installed) {
-        $shell = Join-Path $root "data/data/$($app.Package)/gesher-shell"
+        $shell = if ($app.PSObject.Properties['ShellDir']) { $app.ShellDir } else { Join-Path $root "data/data/$($app.Package)/gesher-shell" }
         $paths = @((Join-Path $shell 'shortcut.properties'), (Join-Path $shell 'icon.ico'), (Join-Path $shell 'no-launcher-activity'), $app.IconPath)
         if ($app.PSObject.Properties['IconCandidates']) { $paths += @($app.IconCandidates) }
         foreach ($path in $paths) {

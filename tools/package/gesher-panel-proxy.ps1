@@ -194,6 +194,14 @@ function Get-ProxySettings {
 # 'windows' for every app removes the setting; $value $null removes a package's own setting
 # (it uses every app's again). App processes started from now on use it.
 function Set-ProxySetting([string] $pkg, [string] $value) {
+    if ($script:PrivateDesktop) {
+        if ([string]::IsNullOrEmpty($value)) { $value = 'windows' }
+        $arguments = @('proxy')
+        if ($pkg) { $arguments += $pkg }
+        $arguments += $value
+        $null = Invoke-PrivateDesktopCommand $arguments
+        Sync-PrivateDesktopState; return
+    }
     if ($pkg -and $pkg -cnotmatch '\A[A-Za-z0-9_.]+\z') { throw "Invalid package: $pkg" }
     if ($null -ne $value -and $value -ne '') {
         $value = ConvertTo-ProxyValue $value

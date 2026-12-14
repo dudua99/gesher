@@ -17,6 +17,10 @@ function Get-CameraImagePickerEnabled {
 }
 
 function Set-CameraImagePickerEnabled([bool] $enabled) {
+    if ($script:PrivateDesktop) {
+        $null = Invoke-PrivateDesktopCommand @('desktop-settings', 'camera', $enabled.ToString().ToLowerInvariant())
+        Sync-PrivateDesktopState; return
+    }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:CameraFile) {
         foreach ($line in Get-Content -LiteralPath $script:CameraFile) {
@@ -60,6 +64,12 @@ function Get-PcStorageSettings {
 }
 
 function Set-PcStorageSettings([bool] $enabled, [string[]] $drives) {
+    if ($script:PrivateDesktop) {
+        $clean = @($drives | ForEach-Object { $_.Trim().TrimEnd('\', ':').ToUpperInvariant() } | Where-Object { $_ -cmatch '\A[A-Z]\z' } | Select-Object -Unique) -join ','
+        if (-not $clean) { $clean = '-' }
+        $null = Invoke-PrivateDesktopCommand @('desktop-settings', 'storage', $enabled.ToString().ToLowerInvariant(), $clean)
+        Sync-PrivateDesktopState; return
+    }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:PcStorageFile) {
         foreach ($line in Get-Content -LiteralPath $script:PcStorageFile) {
@@ -102,6 +112,11 @@ function Get-SeparateWindowApps {
 
 # Saves whether an app's tasks are windows of their own (from its next start).
 function Set-AppSeparateWindows([string] $pkg, [bool] $separate) {
+    if ($script:PrivateDesktop) {
+        $mode = if ($separate) { 'separate' } else { 'shared' }
+        $null = Invoke-PrivateDesktopCommand @('windows', $pkg, $mode)
+        Sync-PrivateDesktopState; return
+    }
     if ($pkg -cnotmatch '\A[A-Za-z0-9_.]+\z') { return }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:AppWindowsFile) {

@@ -59,6 +59,10 @@ function Receive-PanelRequest([string] $Package = '') {
         if ($Package -and (-not $request -or $request.Package -cne $Package)) { continue }
         $taken = "$($file.FullName).$([guid]::NewGuid().ToString('N')).taken"
         try { Move-Item -LiteralPath $file.FullName -Destination $taken -ErrorAction Stop } catch { continue }
+        if ($script:PrivateDesktop) {
+            try { $null = Invoke-PrivateDesktopCommand @('desktop-state', 'claim', $file.Name) }
+            catch { Move-Item -LiteralPath $taken -Destination $file.FullName -ErrorAction SilentlyContinue; throw }
+        }
         # The selected record is immutable. The successful rename owns the parsed
         # value too; a second read adds I/O and can lose the visit on a transient error.
         Remove-Item -LiteralPath $taken -Force -ErrorAction SilentlyContinue

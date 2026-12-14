@@ -4,6 +4,8 @@
 
 # Helper to query device running state
 function Get-DeviceStatus {
+    $private = Get-PrivateDeviceStatus
+    if ($private) { return $private -eq 'ready' }
     # The ready file can outlive a crashed device, so the recorded system_server PID must be alive.
     $ready = Join-Path $root 'data/system/gesher-device.ready'
     if (Test-Path -LiteralPath $ready) {

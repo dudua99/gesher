@@ -51,8 +51,13 @@ $script:OnAppLaunch = { param($pkg) $script:Launched = $pkg }
 $script:OnAppUninstall = { param($pkg) $script:Uninstalled = $pkg }
 $script:OnAppDetails = { param($pkg) $script:Detailed = $pkg }
 $script:OnAppProxy = { param($pkg) $script:ProxyEdited = $pkg }
+$savedSandbox = $env:GESHER_SANDBOX
+$here = Join-Path ([IO.Path]::GetTempPath()) ('gesher-panel-virtualization-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $here
+try {
 foreach ($language in 'en', 'he') {
     foreach ($height in 600, 820) {
+        $contained = -not $SourceRef -and $height -eq 820
         $script:GesherUiLanguage = $language
         $flowDirection = if ($language -eq 'he') { 'RightToLeft' } else { 'LeftToRight' }
         if ($SourceRef) {
@@ -81,6 +86,12 @@ foreach ($language in 'en', 'he') {
                 }
             })
             foreach ($name in 'BtnEnableMicrog', 'BtnInstallStore') { $window.FindName($name).Visibility = 'Collapsed' }
+            $env:GESHER_SANDBOX = if ($contained) { 'appcontainer-trusted' } else { $null }
+            # Production detects the installed private bridge at this path.
+            # Only its presence is under test; routed actions are captured below.
+            $privateBridge = Join-Path $here 'gesher-app.exe'
+            if ($contained) { [IO.File]::WriteAllBytes($privateBridge, [byte[]]@()) }
+            elseif (Test-Path -LiteralPath $privateBridge) { Remove-Item -LiteralPath $privateBridge }
             . $handler
             $items = [Collections.Generic.List[object]]::new()
             for ($i = 0; $i -lt 1000; $i++) {
@@ -102,10 +113,10 @@ foreach ($language in 'en', 'he') {
             $viewport.ScrollToEnd(); Settle-Layout
             $last = $appsList.ItemContainerGenerator.ContainerFromIndex(999)
             Assert-List ($null -ne $last) 'Last app cannot be reached'
-            $buttons = @(Find-Visual $last ([Windows.Controls.Button]))
-            # Android Settings rows open App Info, which holds launch, proxy and uninstall.
+            $buttons = @(Find-Visual $last ([Windows.Controls.Button]) | Where-Object Visibility -eq 'Visible')
+            # Android Settings rows open App Info, which holds launch, proxy, isolation and uninstall.
             $rowActions = if ($SourceRef) { 4 } else { 1 }
-            Assert-List ($buttons.Count -eq $rowActions) 'Row actions missing'
+            Assert-List ($buttons.Count -eq $rowActions) 'Unexpected visible row actions'
             foreach ($button in $buttons) {
                 Assert-List ($button.Tag -ceq 'fixture.999') 'Recycled button retained an old package'
                 $button.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent, $button))
@@ -126,11 +137,16 @@ foreach ($language in 'en', 'he') {
             $appsList.ItemsSource = @([pscustomobject]@{ Package = 'replacement'; Label = 'Replacement'; IconImage = $null; LaunchVisibility = 'Visible' })
             Settle-Layout
             $replacement = $appsList.ItemContainerGenerator.ContainerFromIndex(0)
-            $buttons = @(Find-Visual $replacement ([Windows.Controls.Button]))
+            $buttons = @(Find-Visual $replacement ([Windows.Controls.Button]) | Where-Object Visibility -eq 'Visible')
             Assert-List ($buttons.Count -eq $rowActions -and @($buttons | Where-Object { $_.Tag -cne 'replacement' }).Count -eq 0) 'Refresh retained a removed package'
             $appsList.ItemsSource = @(); Settle-Layout
             Assert-List ((Count-Containers) -eq 0) 'Empty list retained row containers'
-        } finally { $window.Close() }
+        } finally { $env:GESHER_SANDBOX = $savedSandbox; $window.Close() }
     }
+}
+} finally {
+    $env:GESHER_SANDBOX = $savedSandbox
+    [IO.File]::Delete((Join-Path $here 'gesher-app.exe'))
+    [IO.Directory]::Delete($here)
 }
 "PASS: control panel virtualization ($script:Checks checks)"

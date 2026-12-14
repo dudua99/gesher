@@ -1,5 +1,5 @@
 ﻿# Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0
-# What a user can do with one app: launch, App Info, uninstall and its proxy.
+# What a user can do with one app: launch, App Info, uninstall, its proxy and its isolation.
 # Dot-sourced by gesher-control-panel.ps1, so it shares the panel's script scope.
 
 # Per-app Launch and Uninstall handlers (invoked via event binding or code behind)
@@ -70,3 +70,25 @@ $btnProxyAll.Add_Click({
     if ($script:IsBusy) { return }
     if (Show-ProxyDialog) { $statusMessage.Text = Get-GesherText 'cp_proxy_saved' }
 })
+
+# The isolation choices of the installed private runtime (gesher-app.ps1 app-isolation).
+function Show-AppIsolationMenu($button, [string] $pkg) {
+    if ($script:IsBusy) { return }
+    $menu = [System.Windows.Controls.ContextMenu]::new()
+    $menu.PlacementTarget = $button
+    $menu.FlowDirection = $window.FlowDirection
+    foreach ($option in @(
+        @{Text = 'cp_app_isolation_restore'; Mode = 'isolated'},
+        @{Text = 'cp_app_isolation_unisolated'; Mode = 'unisolated'}
+    )) {
+        $item = [System.Windows.Controls.MenuItem]::new()
+        $item.Header = Get-GesherText $option.Text
+        $item.Tag = @{ Package = $pkg; Mode = $option.Mode }
+        $item.Add_Click({
+            param($sender, $event)
+            [void](Start-PanelAction 'AppIsolation' $sender.Tag)
+        })
+        [void]$menu.Items.Add($item)
+    }
+    $menu.IsOpen = $true
+}
