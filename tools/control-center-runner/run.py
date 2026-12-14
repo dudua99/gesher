@@ -11,6 +11,9 @@ For each commit in commits.txt (``<sha> <label>`` per line), on a Windows runner
    Center lines of ci.yml windows-host-contracts and every step of
    android-control-center-integration.yml, when the commit has them.
 
+Structural commits are also compared with the baseline by the PowerShell parser
+(AstCompare.ps1): the same function definitions and the same top-level statements
+in order once the panel's modules are inlined.
 A label containing ``+shots`` also renders that commit's screens to shots/*.png.
 Writes results.md (also to the job summary) and dumps/<sha>.txt. Exit status is
 non-zero when a structural commit's dump differs from the baseline.
@@ -154,12 +157,21 @@ def main():
                 passed += 1
             else:
                 failed.append(name)
+                # Artifacts may be out of reach: the end of a failure goes to the job log.
+                print(f'--- {sha[:8]} FAILED {name} (exit {status})', flush=True)
+                print('\n'.join(output.strip().splitlines()[-25:]), flush=True)
         report.append(f"| `{sha[:8]}` | {label} | {view} | {passed} | {'<br>'.join(failed) or '-'} |")
         print(report[-1], flush=True)
     base = dumps.get(baseline)
     for sha, label in commits:
         if not label.startswith('structural'):
             continue
+        command = (f"& {quote(HERE / 'AstCompare.ps1')} -Baseline {quote(OUT / 'trees' / baseline[:12] / 'tools/package')} "
+                   f"-Candidate {quote(OUT / 'trees' / sha[:12] / 'tools/package')}")
+        code, log = run_powershell('powershell', command, REPO)
+        identity.append(f'{baseline[:8]} -> {sha[:8]}: ' + ' | '.join(log.strip().splitlines()[-3:]))
+        if code != 0:
+            differs = True
         if base is None or sha not in dumps:
             identity.append(f'VIEWS UNKNOWN {baseline[:8]} -> {sha[:8]} (a dump failed)')
             differs = True

@@ -38,7 +38,7 @@ $script:InlineModule = [Text.RegularExpressions.MatchEvaluator] {
 }
 $panelSource = [regex]::Replace(
     [IO.File]::ReadAllText((Join-Path $script:Package 'gesher-control-panel.ps1')),
-    "(?m)^\s*\. \(Join-Path \`$here '(gesher-panel-[a-z]+\.ps1)'\)", $script:InlineModule)
+    "(?m)^\s*\. \(Join-Path \`$here '(gesher-panel-[a-z-]+\.ps1)'\)", $script:InlineModule)
 $tokens = $null; $parseErrors = $null
 $panelAst = [Management.Automation.Language.Parser]::ParseInput($panelSource, [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
