@@ -8,8 +8,7 @@ on:
       - 'tools/package/gesher-control-panel.ps1'
       - 'tools/package/gesher-app-context-menu.ps1'
       - 'tools/package/gesher-panel-*.xaml'
-      - 'tools/package/gesher-panel-view.ps1'
-      - 'tools/package/gesher-panel-native.ps1'
+      - 'tools/package/gesher-panel-*.ps1'
       - 'tools/package/gesher-android-*.ps1'
       - 'tools/package/ui-messages.json'
       - 'tools/package/gesher.iss'
@@ -17,6 +16,7 @@ on:
       - 'app/java/com/gesher/server/WindowsHost.java'
       - 'compat/windows/**'
       - 'tests/windows/shell/Android*.ps1'
+      - 'tests/windows/shell/ControlCenter*.ps1'
       - 'tests/windows/shell/android_material_contrast.py'
       - '.github/workflows/android-control-center-integration.yml'
   pull_request:
@@ -24,8 +24,7 @@ on:
       - 'tools/package/gesher-control-panel.ps1'
       - 'tools/package/gesher-app-context-menu.ps1'
       - 'tools/package/gesher-panel-*.xaml'
-      - 'tools/package/gesher-panel-view.ps1'
-      - 'tools/package/gesher-panel-native.ps1'
+      - 'tools/package/gesher-panel-*.ps1'
       - 'tools/package/gesher-android-*.ps1'
       - 'tools/package/ui-messages.json'
       - 'tools/package/gesher.iss'
@@ -33,7 +32,9 @@ on:
       - 'app/java/com/gesher/server/WindowsHost.java'
       - 'compat/windows/**'
       - 'tests/windows/shell/Android*.ps1'
+      - 'tests/windows/shell/ControlCenter*.ps1'
       - 'tests/windows/shell/android_material_contrast.py'
+      - '.github/workflows/android-control-center-integration.yml'
 
 permissions:
   contents: read
@@ -92,6 +93,8 @@ jobs:
         run: tests/windows/shell/AndroidAppInfoOpeningChecks.ps1
       - name: App Info integrated lifecycle
         run: tests/windows/shell/AndroidInlineAppInfoChecks.ps1
+      - name: App Info storage accounting and cache cleanup
+        run: tests/windows/shell/AndroidAppStorageChecks.ps1
       - name: Retain Gesher storage and update operations
         run: tests/windows/shell/AndroidV035CompatibilityChecks.ps1
       - name: Notification style and native bridges
