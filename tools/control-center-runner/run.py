@@ -150,7 +150,7 @@ def main():
     (OUT / 'logs').mkdir(exist_ok=True)
     commits = read_commits()
     shots_for = os.environ.get('SHOTS_COMMIT', '')
-    baseline = next(sha for sha, label in commits if label.startswith('baseline'))
+    baseline = next((sha for sha, label in commits if label.startswith('baseline')), None)
     report = ['# Control Center runner', '', '| Commit | Label | View dump | Checks passed | Failed checks |',
               '| --- | --- | --- | --- | --- |']
     identity = []
@@ -215,6 +215,31 @@ def main():
                                    str(OUT / 'dumps' / f'{baseline[:12]}.txt'), str(OUT / 'dumps' / f'{sha[:12]}.txt')],
                                   capture_output=True, text=True, encoding='utf-8', errors='replace')
             (OUT / 'logs' / f'{sha[:12]}-dump.diff').write_text(diff.stdout, encoding='utf-8')
+            identity.extend(diff.stdout.splitlines()[:40])
+    for sha, label in commits:
+        reference = next((token[len('ref:'):] for token in label.split() if token.startswith('ref:')), None)
+        if not reference:
+            continue
+        command = (f"& {quote(HERE / 'AstCompare.ps1')} -Baseline {quote(OUT / 'trees' / reference[:12] / 'tools/package')} "
+                   f"-Candidate {quote(OUT / 'trees' / sha[:12] / 'tools/package')}")
+        code, log = run_powershell('powershell', command, REPO)
+        identity.append(f'AST {reference[:8]} -> {sha[:8]}: ' + ' | '.join(log.strip().splitlines()[-3:]))
+        if code != 0 and '+renames-style-key' not in label.split():
+            differs = True
+        if reference not in dumps or sha not in dumps:
+            identity.append(f'VIEWS UNKNOWN {reference[:8]} -> {sha[:8]} (a dump failed)')
+            differs = True
+        elif dumps[sha] == dumps[reference]:
+            lines = dumps[sha].count(b'\n')
+            identity.append(f'VIEWS IDENTICAL {reference[:8]} -> {sha[:8]} ({lines} lines, '
+                            f'sha256 {hashlib.sha256(dumps[sha]).hexdigest()[:16]})')
+        else:
+            identity.append(f'VIEWS DIFFER {reference[:8]} -> {sha[:8]}')
+            differs = True
+            diff = subprocess.run(['git', 'diff', '--no-index', '--unified=1', '--',
+                                   str(OUT / 'dumps' / f'{reference[:12]}.txt'), str(OUT / 'dumps' / f'{sha[:12]}.txt')],
+                                  capture_output=True, text=True, encoding='utf-8', errors='replace')
+            (OUT / 'logs' / f'{sha[:12]}-ref-dump.diff').write_text(diff.stdout, encoding='utf-8')
             identity.extend(diff.stdout.splitlines()[:40])
     report += ['', '```', *identity, '```', '']
     text = '\n'.join(report) + '\n'

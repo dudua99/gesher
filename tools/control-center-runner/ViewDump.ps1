@@ -239,6 +239,19 @@ foreach ($language in 'en', 'he') {
     $info.FindName('AppInfoLaunch').Visibility = $maps.LaunchVisibility
     try { Show-Offscreen $info 412 824; Save-Screen $info $language 'appinfo' } finally { $info.Close() }
 
+    # App Info as the installed private runtime shows it (#644 isolation), when the commit has it:
+    # Show-AndroidAppInfoWindow shows this row when the panel's AppIsolationVisibility is Visible.
+    $info = New-PanelView 'appinfo' @{ PanelFlowDirection = [Windows.FlowDirection]$flowDirection }
+    $isolationRow = $info.FindName('AppInfoIsolationRow')
+    if ($isolationRow) {
+        $isolationRow.Visibility = 'Visible'
+        $info.Title = $maps.Label
+        $info.FindName('AppInfoLabel').Text = $maps.Label
+        $info.FindName('AppInfoPackage').Text = $maps.Package
+        $info.FindName('AppInfoLaunch').Visibility = $maps.LaunchVisibility
+        try { Show-Offscreen $info 412 824; Save-Screen $info $language 'appinfo-private' } finally { $info.Close() }
+    } else { $info.Close() }
+
     $brushes = [Windows.Media.BrushConverter]::new()
     # The confirmation dialog with the danger and the primary action style, by the
     # resource keys this commit's Show-ModernConfirmDialog chooses.

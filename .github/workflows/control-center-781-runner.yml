@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
       - name: Fetch the commits under test
         shell: bash
-        run: git fetch --no-tags origin arch/control-center-781
+        run: git fetch --no-tags origin arch/control-center-781 ref/control-center-781-main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
