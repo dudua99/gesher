@@ -1859,7 +1859,7 @@ function Show-ModernConfirmDialog {
 
     $badgeBg = if ($IsDanger) { '#FFDAD6' } elseif ($IsWarning) { '#FFF1D1' } else { '#EEF1F8' }
     $badgeFg = if ($IsDanger) { '#BA1A1A' } elseif ($IsWarning) { '#8A4D00' } else { '#44474E' }
-    $btnStyle = if ($IsDanger) { 'DangerActionButton' } else { 'PrimaryButton' }
+    $btnStyle = if ($IsDanger) { 'DangerActionButton' } else { 'DialogPrimaryButton' }
 
     $dialog = New-PanelView 'confirm' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg) }
     $dialog.Resources['PanelConfirmStyle'] = $dialog.Resources[$btnStyle]

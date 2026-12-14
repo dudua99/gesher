@@ -52,7 +52,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $manifest = [IO.File]::ReadAllText('tools/package/gesher.iss')
           foreach ($name in @(
-              'gesher-control-panel.ps1', 'gesher-app-context-menu.ps1', 'gesher-panel-dashboard.xaml',
+              'gesher-control-panel.ps1', 'gesher-app-context-menu.ps1', 'gesher-panel-theme.xaml', 'gesher-panel-dashboard.xaml',
               'gesher-panel-appinfo.xaml', 'gesher-panel-confirm.xaml',
               'gesher-panel-message.xaml', 'gesher-panel-view.ps1',
               'gesher-panel-native.ps1', 'gesher-android-host.ps1',
@@ -74,15 +74,13 @@ jobs:
               (Resolve-Path "tools/package/$file"),[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw "$file syntax errors: $($errors | Out-String)" }
           }
+          # Through the production view loader, which merges the theme into each view.
+          . ./tools/package/gesher-ui.ps1
+          . ./tools/package/gesher-panel-view.ps1
           foreach ($file in @('dashboard','appinfo','confirm','message')) {
-            $path = "tools/package/gesher-panel-$file.xaml"
-            [xml]$xml = [IO.File]::ReadAllText((Resolve-Path $path), [Text.Encoding]::UTF8)
-            $reader = [System.Xml.XmlNodeReader]::new($xml)
-            try {
-              $window = [System.Windows.Markup.XamlReader]::Load($reader)
-              if ($window -isnot [System.Windows.Window]) { throw "Invalid WPF Window: $path" }
-              $window.Close()
-            } finally { $reader.Close() }
+            $window = New-PanelView $file @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
+            if ($window -isnot [System.Windows.Window]) { throw "Invalid WPF Window: gesher-panel-$file.xaml" }
+            $window.Close()
           }
           Write-Host 'PASS PowerShell and Android WPF controls'
       - name: Launcher, navigation, localization and search contracts

@@ -3,12 +3,12 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $root = Resolve-Path (Join-Path $PSScriptRoot '../../..')
-$uiPath = Join-Path $root 'tools/package/gesher-panel-dashboard.xaml'
 $scriptPath = Join-Path $root 'tools/package/gesher-control-panel.ps1'
-[xml]$xml = [IO.File]::ReadAllText($uiPath, [Text.Encoding]::UTF8)
-$reader = [System.Xml.XmlNodeReader]::new($xml)
-try { $window = [System.Windows.Markup.XamlReader]::Load($reader) }
-finally { $reader.Close() }
+# The production view loader merges the theme into the dashboard.
+. (Join-Path $root 'tools/package/gesher-ui.ps1')
+. (Join-Path $root 'tools/package/gesher-panel-view.ps1')
+$xml = Get-PanelViewDocument 'dashboard'
+$window = New-PanelView 'dashboard' @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
 
 $entries = @(
     @{ Id='Device'; Key='device'; Label='android_device' },

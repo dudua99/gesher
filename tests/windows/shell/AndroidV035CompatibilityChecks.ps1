@@ -13,12 +13,10 @@ foreach ($required in @('$script:PcStorageFile', 'Get-PcStorageSettings',
     if (-not $source.Contains($required)) { throw "0.3.5 UI regression: $required" }
 }
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
-[xml]$xml = [IO.File]::ReadAllText(
-    (Join-Path $root 'tools/package/gesher-panel-dashboard.xaml'),
-    [Text.Encoding]::UTF8)
-$reader = [System.Xml.XmlNodeReader]::new($xml)
-try { $window = [System.Windows.Markup.XamlReader]::Load($reader) }
-finally { $reader.Close() }
+# The production view loader merges the theme into the dashboard.
+. (Join-Path $root 'tools/package/gesher-ui.ps1')
+. (Join-Path $root 'tools/package/gesher-panel-view.ps1')
+$window = New-PanelView 'dashboard' @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
 try {
     foreach ($name in @('PcStorageEnabled', 'PcStorageDrivesPanel', 'BtnSponsorHeader',
                         'SettingsNavStorage','AndroidStoragePage', 'AndroidHomePage',
