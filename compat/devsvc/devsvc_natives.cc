@@ -544,7 +544,7 @@ jboolean JNICALL Java_com_gesher_server_WindowsHost_nativeSetClipboardRich(JNIEn
 jboolean JNICALL Java_com_gesher_server_WindowsHost_nativeAndroidHeadsUpEnabled(JNIEnv*, jclass);
 jint JNICALL Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp(
     JNIEnv*, jclass, jstring, jstring, jstring, jstring, jstring, jstring, jstring, jstring,
-    jobjectArray, jobjectArray, jboolean);
+    jobjectArray, jobjectArray, jboolean, jboolean);
 void JNICALL Java_com_gesher_server_WindowsHost_nativeDismissAndroidHeadsUp(
     JNIEnv*, jclass, jstring, jstring, jstring);
 void JNICALL Java_com_gesher_server_WindowsHost_nativeClearAndroidHeadsUps(
@@ -608,7 +608,7 @@ const JNINativeMethod gWindowsHostMethods[] = {
     {"nativeShowAndroidHeadsUp",
      "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING
          DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING
-         "[" DEVSVC_STRING "[" DEVSVC_STRING "Z)I",
+         "[" DEVSVC_STRING "[" DEVSVC_STRING "ZZ)I",
      GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp)},
     {"nativeDismissAndroidHeadsUp", "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING ")V",
      GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeDismissAndroidHeadsUp)},
