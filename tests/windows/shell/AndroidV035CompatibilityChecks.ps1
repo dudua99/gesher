@@ -1,9 +1,10 @@
 # Gesher 0.3.5 Android-themed Control Center compatibility checks.
 # Production PowerShell storage functions are loaded verbatim; no Android server is mocked.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $panelPath = Join-Path $root 'tools/package/gesher-control-panel.ps1'
-$source = [IO.File]::ReadAllText($panelPath, [Text.Encoding]::UTF8)
+$source = Get-ControlCenterSource $panelPath
 foreach ($required in @('$script:PcStorageFile', 'Get-PcStorageSettings',
                        'Set-PcStorageSettings', 'Update-PcStorageView',
                        'Get-PanelUpdateRejectionKey', 'BtnSponsorHeader',

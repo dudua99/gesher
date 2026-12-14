@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # UI and source contracts; live Android APK notification behavior requires a native runtime.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 # The production view loader merges the theme into the dashboard.
@@ -22,7 +23,7 @@ try {
             throw "Notification appearance is not an exclusive Settings choice: $name"
         }
     }
-    $panel = [IO.File]::ReadAllText((Join-Path $root 'tools/package/gesher-control-panel.ps1'),[Text.Encoding]::UTF8)
+    $panel = Get-ControlCenterSource (Join-Path $root 'tools/package/gesher-control-panel.ps1')
     foreach ($token in @("Key='notifications'; Id='Notifications'",
                          'Show-AndroidScreen ([string]$sender.Tag)',
                          "AndroidNotificationsPage",

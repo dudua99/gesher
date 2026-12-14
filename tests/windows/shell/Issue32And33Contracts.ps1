@@ -6,6 +6,7 @@ param(
     [string] $UiMessagesPath = (Join-Path $PSScriptRoot '../../../tools/package/ui-messages.json')
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Set-StrictMode -Version 2
 $script:DialogChecks = 0
 function Assert-Dialog([bool] $condition, [string] $message) {
@@ -14,7 +15,7 @@ function Assert-Dialog([bool] $condition, [string] $message) {
 }
 
 $tokens = $null; $parseErrors = $null
-$panelAst = [Management.Automation.Language.Parser]::ParseFile($PanelPath, [ref]$tokens, [ref]$parseErrors)
+$panelAst = [Management.Automation.Language.Parser]::ParseInput((Get-ControlCenterSource $PanelPath), [ref]$tokens, [ref]$parseErrors)
 Assert-Dialog ($parseErrors.Count -eq 0) 'Control panel parses without errors'
 $uiAst = [Management.Automation.Language.Parser]::ParseFile(
     (Join-Path (Split-Path -Parent $PanelPath) 'gesher-ui.ps1'), [ref]$tokens, [ref]$parseErrors)

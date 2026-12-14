@@ -1,6 +1,7 @@
 # Copyright (C) 2026 The Gesher Authors; SPDX-License-Identifier: Apache-2.0
 # Material-style contract tests: real WPF XAML controls and deterministic search behavior.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $root = Resolve-Path (Join-Path $PSScriptRoot '../../..')
 $scriptPath = Join-Path $root 'tools/package/gesher-control-panel.ps1'
@@ -87,7 +88,7 @@ foreach ($name in @('AndroidSettingsGeneralHeader','AndroidSettingsSystemHeader'
     if (-not $window.FindName($name)) { throw "Missing Settings search category group $name" }
 }
 
-$source = [IO.File]::ReadAllText($scriptPath, [Text.Encoding]::UTF8)
+$source = Get-ControlCenterSource $scriptPath
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
 if ($errors.Count -ne 0) { throw 'Control Center script must parse successfully' }

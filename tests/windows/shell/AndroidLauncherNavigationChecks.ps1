@@ -1,6 +1,7 @@
 # Contract test for the Windows WPF Android-inspired launcher shell.
 # Does not require Gesher runtime, adb, installed apps or network access.
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '../../..')
@@ -9,7 +10,7 @@ $root = Resolve-Path (Join-Path $PSScriptRoot '../../..')
 . (Join-Path $root 'tools/package/gesher-panel-view.ps1')
 $window = New-PanelView 'dashboard' @{ PanelFlowDirection = [System.Windows.FlowDirection]::LeftToRight }
 
-$source = [IO.File]::ReadAllText((Join-Path $root 'tools/package/gesher-control-panel.ps1'), [Text.Encoding]::UTF8)
+$source = Get-ControlCenterSource (Join-Path $root 'tools/package/gesher-control-panel.ps1')
 $tokens = $null
 $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)

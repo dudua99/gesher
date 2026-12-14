@@ -4,6 +4,7 @@
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ControlCenterSource.ps1')
 $PanelPath = [IO.Path]::GetFullPath($PanelPath)
 $UpdatePath = [IO.Path]::GetFullPath($UpdatePath)
 $packageDirectory = Split-Path -Parent $PanelPath
@@ -12,7 +13,7 @@ $packageDirectory = Split-Path -Parent $PanelPath
 # Run the actual state machine, renderer and asynchronous runspace plumbing.
 # Only network responses, installer execution and confirmation are fixtures.
 $tokens = $null; $parseErrors = $null
-$panelAst = [Management.Automation.Language.Parser]::ParseFile($PanelPath, [ref]$tokens, [ref]$parseErrors)
+$panelAst = [Management.Automation.Language.Parser]::ParseInput((Get-ControlCenterSource $PanelPath), [ref]$tokens, [ref]$parseErrors)
 if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 foreach ($function in $panelAst.FindAll({
     param($node)
@@ -400,7 +401,7 @@ try {
                     $exclusive = [IO.File]::Open($iconPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
                     $exclusive.Dispose()
                     Assert-Update ($window.Icon.IsFrozen) 'Window icon retained an installer-blocking stream or mutable image'
-                    . (Join-Path $PSScriptRoot 'ControlCenterPages.ps1') -Window $window -PanelSource ([IO.File]::ReadAllText($PanelPath))
+                    . (Join-Path $PSScriptRoot 'ControlCenterPages.ps1') -Window $window -PanelSource (Get-ControlCenterSource $PanelPath)
                     $window.Show(); $window.UpdateLayout(); Update-PanelWindowLayout; $window.UpdateLayout()
                     Assert-Update ([string]$window.FlowDirection -eq $flowDirection) 'WPF window direction does not follow the UI language'
                     Show-AndroidScreen 'updates'; $window.UpdateLayout()
