@@ -73,7 +73,8 @@ def environment(shell):
     # module path and miss its own cmdlets (Get-FileHash, for example).
     env = dict(os.environ)
     if shell == 'powershell':
-        env.pop('PSModulePath', None)
+        for key in [key for key in env if key.upper() == 'PSMODULEPATH']:
+            del env[key]
     return env
 
 
