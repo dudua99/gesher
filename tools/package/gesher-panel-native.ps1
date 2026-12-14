@@ -40,21 +40,33 @@ namespace Gesher {
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll", SetLastError=true)] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
+    // A private runtime may run as another account. For visible top-level windows
+    // ask only for the public image name, never process memory or elevated access.
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern IntPtr OpenProcess(uint desiredAccess, bool inherit, int pid);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    static extern bool QueryFullProcessImageName(IntPtr proc, int flags, StringBuilder fileName, ref int size);
+    [DllImport("kernel32.dll")]
+    static extern bool CloseHandle(IntPtr handle);
     static bool MatchesExecutable(int pid, string expectedExecutable) {
       if (pid <= 0 || String.IsNullOrWhiteSpace(expectedExecutable)) return false;
+      IntPtr h = IntPtr.Zero;
       try {
-        using (Process proc = Process.GetProcessById(pid)) {
-          return String.Equals(Path.GetFullPath(proc.MainModule.FileName),
-                               Path.GetFullPath(expectedExecutable),
-                               StringComparison.OrdinalIgnoreCase);
-        }
+        h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+        if (h == IntPtr.Zero) return false;
+        int size = 1024;
+        StringBuilder filename = new StringBuilder(size);
+        if (!QueryFullProcessImageName(h, 0, filename, ref size)) return false;
+        return String.Equals(Path.GetFullPath(filename.ToString()),
+                             Path.GetFullPath(expectedExecutable), StringComparison.OrdinalIgnoreCase);
       } catch { return false; }
+      finally { if (h != IntPtr.Zero) CloseHandle(h); }
     }
 
     static bool StillOwned(PanelTask task, string executable) {
       if (task == null || task.Handle == 0 || task.ProcessId <= 0) return false;
       IntPtr hwnd = new IntPtr(task.Handle);
-      if (!IsWindow(hwnd)) return false;
+      if (!IsWindow(hwnd) || !IsWindowVisible(hwnd) || GetWindow(hwnd, 4) != IntPtr.Zero) return false;
       int pid;
       GetWindowThreadProcessId(hwnd, out pid);
       return pid == task.ProcessId && MatchesExecutable(pid, executable);

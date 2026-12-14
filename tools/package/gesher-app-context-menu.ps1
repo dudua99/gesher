@@ -4,7 +4,7 @@
 
 function Show-GesherAppContextMenu([System.Windows.FrameworkElement] $target, [string] $package) {
     if ($script:IsBusy -or $script:ShowingAppInfo -or -not $target) { return }
-    if ($package -notmatch '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') { return }
+    if ($package -notmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$') { return }
     # Only packages belonging to installed app records can trigger destructive actions.
     if (-not @($script:ViewState.AppItems | Where-Object { $_.Package -eq $package }).Count) { return }
 
@@ -65,7 +65,7 @@ $appsList.AddHandler([System.Windows.UIElement]::PreviewMouseRightButtonUpEvent,
         $element = Find-GesherContextApp $event.OriginalSource $appsList $false
         if (-not $element) { return }
         $package = [string]$element.DataContext.Package
-        if ($package -notmatch '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') { return }
+        if ($package -notmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$') { return }
         Show-GesherAppContextMenu $element $package
         $event.Handled = $true
     }, $true)
@@ -80,7 +80,7 @@ if ($launcher) {
             if (-not $tile) { return }
             $package = [string]$tile.Tag
             if ($package -eq '__gesher_settings__') { return }
-            if ($package -notmatch '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') { return }
+            if ($package -notmatch '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$') { return }
             Show-GesherAppContextMenu $tile $package
             $event.Handled = $true
         }, $true)

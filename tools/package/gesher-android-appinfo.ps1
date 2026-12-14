@@ -4,22 +4,21 @@
 
 # In the Android shell the original App Info body is reparented to the
 # Settings content frame. Standalone mode is retained for legacy callers/tests.
-function Close-AndroidInlineAppInfo([string] $destination = 'allapps') {
+function Close-AndroidInlineAppInfo([string] $destination = '') {
     $visit = $script:InlineAppInfoState
     if (-not $visit) { return }
-    $visit.Destination = $destination
+    $visit.Destination = if ($destination) { $destination } else { $visit.ReturnTo }
     $visit.Frame.Continue = $false
 }
 
 function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
-    if ($pkg -cnotmatch '\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z') { return }
+    if ($pkg -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z') { return }
     $item = $script:ViewState.AppItems | Where-Object { $_.Package -ceq $pkg } | Select-Object -First 1
     if (-not $item) {
         Refresh-Dashboard
         $item = $script:ViewState.AppItems | Where-Object { $_.Package -ceq $pkg } | Select-Object -First 1
     }
     if (-not $item) { return }
-    $dir = Get-GesherAppProfileDirectory $root $pkg
     $info = New-PanelView 'appinfo' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection }
     if (-not $Inline) { $info.Owner = $window }
     $info.Title = [string]$item.Label
@@ -39,41 +38,57 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
             $info.FindName('AppInfoResult').Text = [string]$_.Exception.Message
         }
     })
+    # The protected runtime owns its own files. Do not inspect stale local
+    # copies or offer a cache operation that cannot affect the running app.
+    $isolationButton = $info.FindName('AppInfoIsolation')
+    if ($script:PrivateDesktop) {
+        $isolationButton.Visibility = 'Visible'
+        $isolationButton.Add_Click({
+            param($sender, $e)
+            $e.Handled = $true
+            if (-not $script:IsBusy) { Show-AppIsolationMenu $sender $pkg }
+        })
+    } else {
+        $info.FindName('AppInfoLocalStorage').Visibility = 'Visible'
+    }
     $dataText = $info.FindName('AppInfoDataSize')
     $cacheText = $info.FindName('AppInfoCacheSize')
     $resultText = $info.FindName('AppInfoResult')
     $clearButton = $info.FindName('AppInfoClearCache')
-    $measure = [Gesher.AppStorage]::MeasureAsync($dir)
-    $clear = $null
-    $state = @{ Closed = $false }
+    $dir = $null
+    $storageState = @{ Closed = $false; Measure = $null; Clear = $null }
+    if (-not $script:PrivateDesktop) {
+        $dir = Get-GesherAppProfileDirectory $root $pkg
+        $storageState.Measure = [Gesher.AppStorage]::MeasureAsync($dir)
+    }
     $ticker = [System.Windows.Threading.DispatcherTimer]::new()
     $ticker.Interval = [TimeSpan]::FromMilliseconds(150)
     $ticker.Add_Tick({
-        if ($state.Closed) { return }
-        if ($measure -and $measure.IsCompleted) {
-            if ($measure.IsFaulted -or $measure.IsCanceled) {
+        if ($storageState.Closed) { return }
+        if ($storageState.Measure -and $storageState.Measure.IsCompleted) {
+            if ($storageState.Measure.IsFaulted -or $storageState.Measure.IsCanceled) {
                 $dataText.Text = '—'
                 $cacheText.Text = '—'
                 $clearButton.IsEnabled = $false
             } else {
-                $stats = $measure.Result
+                $stats = $storageState.Measure.Result
                 $dataText.Text = Format-GesherDataSize $stats.TotalBytes
                 $cacheText.Text = Format-GesherDataSize $stats.CacheBytes
                 if ($stats.Limited) { $resultText.Text = Get-GesherText 'android_app_storage_partial' }
             }
-            $measure = $null
+            $storageState.Measure = $null
         }
-        if ($clear -and $clear.IsCompleted) {
+        if ($storageState.Clear -and $storageState.Clear.IsCompleted) {
             $clearButton.IsEnabled = $true
-            if ($clear.IsFaulted -or $clear.IsCanceled -or -not $clear.Result) {
+            if ($storageState.Clear.IsFaulted -or $storageState.Clear.IsCanceled -or -not $storageState.Clear.Result) {
                 $resultText.Text = Get-GesherText 'android_cache_failed'
             } else {
                 $resultText.Text = Get-GesherText 'android_cache_cleared'
             }
-            $measure = [Gesher.AppStorage]::MeasureAsync($dir)
+            $storageState.Measure = [Gesher.AppStorage]::MeasureAsync($dir)
             $dataText.Text = '…'
             $cacheText.Text = '…'
-            $clear = $null
+            $storageState.Clear = $null
         }
     })
     $info.FindName('AppInfoBack').Add_Click({
@@ -87,9 +102,11 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         else { $info.Close() }
         & $script:OnAppUninstall $pkg
     })
+    $info.FindName('AppInfoProxy').Tag = $pkg
     $info.FindName('AppInfoProxy').Add_Click({
+        param($sender, $e)
         if ($script:IsBusy) { return }
-        & $script:OnAppProxy $pkg
+        & $script:OnAppProxy ([string]$sender.Tag)
     })
     $info.FindName('AppInfoPermissions').Add_Click({
         if ($script:IsBusy) { return }
@@ -97,24 +114,25 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         Show-AppInfoDialog $pkg -FromList -OwnerWindow $dialogOwner
     })
     $clearButton.Add_Click({
-        if ($null -ne $clear -or $script:IsBusy) { return }
+        if ($script:PrivateDesktop -or -not $dir -or $null -ne $storageState.Clear -or $script:IsBusy) { return }
         $confirm = Show-ModernConfirmDialog -Title (Get-GesherText 'android_clear_cache') -Message (Get-GesherText 'android_cache_confirm') -ConfirmText (Get-GesherText 'android_clear_cache') -CancelText (Get-GesherText 'android_cancel') -OwnerWindow $(if ($Inline) { $window } else { $info })
         if (-not $confirm) { return }
         $clearButton.IsEnabled = $false
         $resultText.Text = Get-GesherText 'android_app_cache_loading'
-        $clear = [Gesher.AppStorage]::ClearCacheAsync($dir)
+        $storageState.Clear = [Gesher.AppStorage]::ClearCacheAsync($dir)
     })
-    $info.Add_Closed({ $state.Closed = $true; $ticker.Stop() })
-    $info.Add_Loaded({ $ticker.Start() })
+    $info.Add_Closed({ $storageState.Closed = $true; $ticker.Stop() })
+    $info.Add_Loaded({ if ($dir) { $ticker.Start() } })
     if (-not $Inline) {
         try { $null = $info.ShowDialog() }
-        finally { $ticker.Stop(); $state.Closed = $true }
+        finally { $ticker.Stop(); $storageState.Closed = $true }
         return
     }
     $inlineHost = $window.FindName('AndroidInlineAppInfo')
     if (-not $inlineHost) { throw 'Android inline App Info host is unavailable' }
     $frame = [System.Windows.Threading.DispatcherFrame]::new()
-    $visit = @{ Frame = $frame; Destination = 'allapps' }
+    $returnTo = if ($script:AndroidPage -eq 'home') { 'home' } else { 'allapps' }
+    $visit = @{ Frame = $frame; Destination = $returnTo; ReturnTo = $returnTo }
     $body = $info.Content
     try {
         $script:InlineAppInfoState = $visit
@@ -125,11 +143,11 @@ function Show-AndroidAppInfoWindow([string]$pkg, [switch]$Inline) {
         $inlineHost.Resources.MergedDictionaries.Add($info.Resources)
         $inlineHost.Content = $body
         $inlineHost.Visibility = 'Visible'
-        $ticker.Start()
+        if ($dir) { $ticker.Start() }
         [System.Windows.Threading.Dispatcher]::PushFrame($frame)
     } finally {
         $ticker.Stop()
-        $state.Closed = $true
+        $storageState.Closed = $true
         $inlineHost.Content = $null
         $inlineHost.Visibility = 'Collapsed'
         [void]$inlineHost.Resources.MergedDictionaries.Remove($info.Resources)

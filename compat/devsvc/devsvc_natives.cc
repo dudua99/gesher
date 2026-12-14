@@ -112,7 +112,9 @@ jint Gesher_FileDispatcherImpl_lock0(JNIEnv* env, jclass, jobject fdo, jboolean 
     if (ret == 0) {
       return 0;  // sun.nio.ch.FileDispatcher.LOCKED
     }
-    if (errno != EAGAIN && errno != EACCES) {
+    // Gesher's record-lock engine uses EAGAIN for a conflicting owner.
+    // EACCES is an authentication/metadata access failure, not contention.
+    if (errno != EAGAIN) {
       break;
     }
     if (block == JNI_TRUE) {
@@ -121,13 +123,17 @@ jint Gesher_FileDispatcherImpl_lock0(JNIEnv* env, jclass, jobject fdo, jboolean 
   }
 
   if (ret != 0) {
-    if (errno == EAGAIN || errno == EACCES) {
+    const int error = errno;
+    if (error == EAGAIN && block != JNI_TRUE) {
       return -1;  // sun.nio.ch.FileDispatcher.NO_LOCK
     }
-    if (errno == EINTR) {
+    if (error == EINTR) {
       return 2;  // sun.nio.ch.FileDispatcher.INTERRUPTED
     }
-    ThrowIoException(env, "Lock failed");
+    // FileChannel.lock assumes a non-interrupted return acquired the lock;
+    // NO_LOCK is meaningful only to FileChannel.tryLock.
+    const std::string message = "Lock failed (errno " + std::to_string(error) + ")";
+    ThrowIoException(env, message.c_str());
     return -1;
   }
   return 0;
@@ -152,7 +158,9 @@ void Gesher_FileDispatcherImpl_release0(JNIEnv* env, jclass, jobject fdo, jlong 
   fl.l_type = F_UNLCK;
 
   if (fcntl(fd, F_SETLK, &fl) < 0) {
-    ThrowIoException(env, "Release failed");
+    const int error = errno;
+    const std::string message = "Release failed (errno " + std::to_string(error) + ")";
+    ThrowIoException(env, message.c_str());
   }
 }
 
@@ -533,6 +541,14 @@ jint JNICALL Java_com_gesher_server_WindowsHost_nativeSetClipboardRichSequence(J
 jboolean JNICALL Java_com_gesher_server_WindowsHost_nativeSetClipboardRich(JNIEnv* env, jclass,
                                                                            jstring, jstring,
                                                                            jbyteArray);
+jboolean JNICALL Java_com_gesher_server_WindowsHost_nativeAndroidHeadsUpEnabled(JNIEnv*, jclass);
+jint JNICALL Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp(
+    JNIEnv*, jclass, jstring, jstring, jstring, jstring, jstring, jstring, jstring, jstring,
+    jobjectArray, jobjectArray, jboolean);
+void JNICALL Java_com_gesher_server_WindowsHost_nativeDismissAndroidHeadsUp(
+    JNIEnv*, jclass, jstring, jstring, jstring);
+void JNICALL Java_com_gesher_server_WindowsHost_nativeClearAndroidHeadsUps(
+    JNIEnv*, jclass, jstring);
 jint JNICALL Java_com_gesher_server_WindowsHost_nativeShowNotificationBridge(
     JNIEnv* env, jclass, jstring, jstring, jstring, jstring, jstring, jstring, jint);
 jint JNICALL Java_com_gesher_server_WindowsHost_nativeCancelNotificationBridge(
@@ -587,6 +603,17 @@ const JNINativeMethod gWindowsHostMethods[] = {
     {"nativeRemoveToastIfLaunch", "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING ")I",
      GESHER_JNI(WindowsHost_removeToastIfLaunch)},
     {"nativeClearToasts", "(" DEVSVC_STRING ")I", GESHER_JNI(WindowsHost_clearToasts)},
+    {"nativeAndroidHeadsUpEnabled", "()Z",
+     GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeAndroidHeadsUpEnabled)},
+    {"nativeShowAndroidHeadsUp",
+     "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING
+         DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING
+         "[" DEVSVC_STRING "[" DEVSVC_STRING "Z)I",
+     GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp)},
+    {"nativeDismissAndroidHeadsUp", "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING ")V",
+     GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeDismissAndroidHeadsUp)},
+    {"nativeClearAndroidHeadsUps", "(" DEVSVC_STRING ")V",
+     GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeClearAndroidHeadsUps)},
     {"nativeShowNotificationBridge",
      "(" DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING DEVSVC_STRING "I)I",
      GESHER_JNI_SYSV(Java_com_gesher_server_WindowsHost_nativeShowNotificationBridge)},

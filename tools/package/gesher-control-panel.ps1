@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $here = if ($PSScriptRoot) { $PSScriptRoot } elseif ($MyInvocation.MyCommand.Path) { Split-Path -Parent $MyInvocation.MyCommand.Path } else { (Resolve-Path (Join-Path $PWD 'tools/package')).Path }
 . (Join-Path $here 'gesher-runtime-files.ps1')
 $root = Set-GesherProfileEnvironment $here
+$script:PublicShellRoot = Join-Path $root 'public-shell'
 
 # One Control Center. A second start (the Start menu again, or an app's "App info", which
 # the system server answers by writing the package here and opening the panel:
@@ -53,6 +54,49 @@ $script:ProxyFile = Join-Path $root 'data/system/proxy.properties'
 $script:CameraFile = Join-Path $root 'data/system/camera.properties'
 # Gesher's PC non-system storage settings: pc_storage_enabled=true|false, pc_drives=D,E,...
 $script:PcStorageFile = Join-Path $root 'data/system/pc-storage.properties'
+$script:PrivateDesktop = Test-Path -LiteralPath (Join-Path $here 'gesher-app.exe') -PathType Leaf
+if ($script:PrivateDesktop) {
+    $script:DesktopCache = Join-Path $script:PublicShellRoot 'desktop'
+    $script:AppWindowsFile = Join-Path $script:DesktopCache 'app-windows.properties'
+    $script:ProxyFile = Join-Path $script:DesktopCache 'proxy.properties'
+    $script:CameraFile = Join-Path $script:DesktopCache 'camera.properties'
+    $script:PcStorageFile = Join-Path $script:DesktopCache 'pc-storage.properties'
+    $script:PanelRequestsDir = Join-Path $script:DesktopCache 'requests'
+    $script:PanelResultsDir = Join-Path $script:DesktopCache 'legacy-results'
+    $script:PanelShowingFile = Join-Path $script:DesktopCache 'showing'
+    $script:PanelRequestFile = Join-Path $script:DesktopCache 'legacy-request'
+}
+function Invoke-PrivateDesktopCommand([string[]] $Arguments) {
+    $result = & (Join-Path $here 'gesher-app.exe') @Arguments 2>$null
+    if ($LASTEXITCODE -ne 0) { throw "Private desktop command failed ($LASTEXITCODE)" }
+    return $result
+}
+function Sync-PrivateDesktopState {
+    if (-not $script:PrivateDesktop -or (Get-PrivateDeviceStatus) -ne 'ready') { return }
+    try {
+        $records = @(Invoke-PrivateDesktopCommand @('desktop-state'))
+        [void][IO.Directory]::CreateDirectory($script:PanelRequestsDir)
+        foreach ($record in $records) {
+            $fields = $record -split "`t", 2
+            if ($fields.Count -ne 2) { continue }
+            $name = $fields[0]
+            if ($name -in @('camera.properties', 'pc-storage.properties', 'app-windows.properties', 'proxy.properties')) {
+                $path = Join-Path $script:DesktopCache $name
+            } elseif ($name -cmatch '\Arequest/([0-9]{19}-(?:host-)?[0-9a-f]{32}\.request)\z') {
+                $path = Join-Path $script:PanelRequestsDir $Matches[1]
+            } else { continue }
+            $bytes = [Convert]::FromBase64String($fields[1])
+            $same = (Test-Path -LiteralPath $path) -and
+                [Convert]::ToBase64String([IO.File]::ReadAllBytes($path)) -ceq $fields[1]
+            if (-not $same) {
+                $temp = $path + '.native-cache.tmp'
+                [IO.File]::WriteAllBytes($temp, $bytes)
+                Move-Item -LiteralPath $temp -Destination $path -Force
+            }
+        }
+    } catch { Write-PanelLog "desktop state: $($_.Exception.Message)" }
+}
+
 
 $isHe = ($script:GesherUiLanguage -eq 'he')
 $flowDirection = if ($isHe) { 'RightToLeft' } else { 'LeftToRight' }
@@ -82,6 +126,10 @@ function Get-CameraImagePickerEnabled {
 }
 
 function Set-CameraImagePickerEnabled([bool] $enabled) {
+    if ($script:PrivateDesktop) {
+        $null = Invoke-PrivateDesktopCommand @('desktop-settings', 'camera', $enabled.ToString().ToLowerInvariant())
+        Sync-PrivateDesktopState; return
+    }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:CameraFile) {
         foreach ($line in Get-Content -LiteralPath $script:CameraFile) {
@@ -125,6 +173,12 @@ function Get-PcStorageSettings {
 }
 
 function Set-PcStorageSettings([bool] $enabled, [string[]] $drives) {
+    if ($script:PrivateDesktop) {
+        $clean = @($drives | ForEach-Object { $_.Trim().TrimEnd('\', ':').ToUpperInvariant() } | Where-Object { $_ -cmatch '\A[A-Z]\z' } | Select-Object -Unique) -join ','
+        if (-not $clean) { $clean = '-' }
+        $null = Invoke-PrivateDesktopCommand @('desktop-settings', 'storage', $enabled.ToString().ToLowerInvariant(), $clean)
+        Sync-PrivateDesktopState; return
+    }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:PcStorageFile) {
         foreach ($line in Get-Content -LiteralPath $script:PcStorageFile) {
@@ -167,6 +221,11 @@ function Get-SeparateWindowApps {
 
 # Saves whether an app's tasks are windows of their own (from its next start).
 function Set-AppSeparateWindows([string] $pkg, [bool] $separate) {
+    if ($script:PrivateDesktop) {
+        $mode = if ($separate) { 'separate' } else { 'shared' }
+        $null = Invoke-PrivateDesktopCommand @('windows', $pkg, $mode)
+        Sync-PrivateDesktopState; return
+    }
     if ($pkg -cnotmatch '\A[A-Za-z0-9_.]+\z') { return }
     $lines = [System.Collections.Generic.List[string]]::new()
     if (Test-Path -LiteralPath $script:AppWindowsFile) {
@@ -375,6 +434,14 @@ function Get-ProxySettings {
 # 'windows' for every app removes the setting; $value $null removes a package's own setting
 # (it uses every app's again). App processes started from now on use it.
 function Set-ProxySetting([string] $pkg, [string] $value) {
+    if ($script:PrivateDesktop) {
+        if ([string]::IsNullOrEmpty($value)) { $value = 'windows' }
+        $arguments = @('proxy')
+        if ($pkg) { $arguments += $pkg }
+        $arguments += $value
+        $null = Invoke-PrivateDesktopCommand $arguments
+        Sync-PrivateDesktopState; return
+    }
     if ($pkg -and $pkg -cnotmatch '\A[A-Za-z0-9_.]+\z') { throw "Invalid package: $pkg" }
     if ($null -ne $value -and $value -ne '') {
         $value = ConvertTo-ProxyValue $value
@@ -458,7 +525,18 @@ function Read-ProxyEditor($combo, $address) {
 }
 
 # Helper to query device running state
+function Get-PrivateDeviceStatus {
+    $native = Join-Path $here 'gesher-app.exe'
+    if (-not (Test-Path -LiteralPath $native -PathType Leaf)) { return $null }
+    try {
+        $reply = (& $native status 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -eq 0 -and $reply -in @('ready', 'stopped')) { return $reply }
+    } catch { }
+    return $null
+}
 function Get-DeviceStatus {
+    $private = Get-PrivateDeviceStatus
+    if ($private) { return $private -eq 'ready' }
     # The ready file can outlive a crashed device, so the recorded system_server PID must be alive.
     $ready = Join-Path $root 'data/system/gesher-device.ready'
     if (Test-Path -LiteralPath $ready) {
@@ -497,7 +575,10 @@ function Get-FileStamp([string] $path, [hashtable] $ReadStamps = $null) {
 }
 
 function Get-StateStamp {
+    Sync-PrivateDesktopState
     return (@(
+        Get-PrivateDeviceStatus
+        Get-PublicAppStamp
         Get-FileStamp (Join-Path $root 'data/system/gesher-device.ready')
         Get-FileStamp (Join-Path $root 'data/system/packages.list')
         Get-FileStamp (Join-Path $root 'microg.enabled')
@@ -613,8 +694,39 @@ function Get-MicrogStatus {
 }
 
 # Helper to read installed applications
+function Get-PublicAppStamp {
+    if (-not (Test-Path -LiteralPath $script:PublicShellRoot -PathType Container)) { return '-' }
+    return (@(Get-ChildItem -LiteralPath $script:PublicShellRoot -Directory | Sort-Object Name | ForEach-Object {
+        $metadata = Join-Path $_.FullName 'metadata.properties'
+        if (Test-Path -LiteralPath $metadata -PathType Leaf) { $_.Name + ':' + (Get-FileStamp $metadata) }
+    }) -join '|')
+}
 function Get-InstalledApps([hashtable] $ReadStamps = $null) {
     $apps = [System.Collections.Generic.List[PSObject]]::new()
+    if (Test-Path -LiteralPath $script:PublicShellRoot -PathType Container) {
+        foreach ($directory in Get-ChildItem -LiteralPath $script:PublicShellRoot -Directory) {
+            if ($directory.Name -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z') { continue }
+            $metadata = Join-Path $directory.FullName 'metadata.properties'
+            if (-not (Test-Path -LiteralPath $metadata -PathType Leaf)) { continue }
+            $properties = @{}
+            foreach ($line in Get-Content -LiteralPath $metadata -Encoding UTF8) {
+                if ($line -match '^([a-z_]+)=(.*)$') { $properties[$Matches[1]] = ConvertFrom-PropertiesEscapes $Matches[2] }
+            }
+            $icon = Join-Path $directory.FullName 'icon.ico'
+            if ($null -ne $ReadStamps) {
+                $null = Get-FileStamp $metadata $ReadStamps
+                $null = Get-FileStamp $icon $ReadStamps
+                $null = Get-FileStamp (Join-Path $directory.FullName 'shortcut.properties') $ReadStamps
+                $null = Get-FileStamp (Join-Path $directory.FullName 'no-launcher-activity') $ReadStamps
+            }
+            $apps.Add([PSCustomObject]@{
+                Package = $directory.Name; Label = $(if ($properties.label) { $properties.label } else { $directory.Name })
+                IconPath = $(if (Test-Path -LiteralPath $icon) { $icon } else { $null })
+                Launchable = $properties.launcher -ceq 'true'; IconCandidates = @($metadata, $icon); ShellDir = $directory.FullName
+            })
+        }
+        if ($apps.Count) { return $apps }
+    }
     $packagesFile = Join-Path $root 'data/system/packages.list'
     if (-not (Test-Path -LiteralPath $packagesFile)) { return $apps }
 
@@ -880,7 +992,7 @@ function Update-AppsView($installed, [hashtable] $ReadStamps = $null) {
     $appFiles.Add($icoFile)
     [void]$watched.Add($icoFile)
     $signature = @(foreach ($app in $installed) {
-        $shell = Join-Path $root "data/data/$($app.Package)/gesher-shell"
+        $shell = if ($app.PSObject.Properties['ShellDir']) { $app.ShellDir } else { Join-Path $root "data/data/$($app.Package)/gesher-shell" }
         $paths = @((Join-Path $shell 'shortcut.properties'), (Join-Path $shell 'icon.ico'), (Join-Path $shell 'no-launcher-activity'), $app.IconPath)
         if ($app.PSObject.Properties['IconCandidates']) { $paths += @($app.IconCandidates) }
         foreach ($path in $paths) {
@@ -1110,6 +1222,10 @@ function Receive-PanelRequest([string] $Package = '') {
         if ($Package -and (-not $request -or $request.Package -cne $Package)) { continue }
         $taken = "$($file.FullName).$([guid]::NewGuid().ToString('N')).taken"
         try { Move-Item -LiteralPath $file.FullName -Destination $taken -ErrorAction Stop } catch { continue }
+        if ($script:PrivateDesktop) {
+            try { $null = Invoke-PrivateDesktopCommand @('desktop-state', 'claim', $file.Name) }
+            catch { Move-Item -LiteralPath $taken -Destination $file.FullName -ErrorAction SilentlyContinue; throw }
+        }
         # The selected record is immutable. The successful rename owns the parsed
         # value too; a second read adds I/O and can lose the visit on a transient error.
         Remove-Item -LiteralPath $taken -Force -ErrorAction SilentlyContinue
@@ -1122,6 +1238,7 @@ function Receive-PanelRequest([string] $Package = '') {
 
 # packages.list's install and update times (milliseconds since 1970, UTC), as local dates.
 function Get-AppInstallTimes([string] $pkg) {
+    if ($script:PrivateDesktop) { return $null }
     $packagesFile = Join-Path $root 'data/system/packages.list'
     if (-not (Test-Path -LiteralPath $packagesFile)) { return $null }
     foreach ($line in Get-Content -LiteralPath $packagesFile) {
@@ -1863,6 +1980,10 @@ function Show-ModernConfirmDialog {
 
     $dialog = New-PanelView 'confirm' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg) }
     $dialog.Resources['PanelConfirmStyle'] = $dialog.Resources[$btnStyle]
+    $work = [System.Windows.SystemParameters]::WorkArea
+    $dialog.MaxHeight = [Math]::Min(700.0, $work.Height)
+    $dialog.Width = [Math]::Min($dialog.Width, $work.Width)
+    $dialog.FindName('AndroidConfirmScroll').MaxHeight = [Math]::Max(60.0, [Math]::Min(430.0, $work.Height - 285.0))
     # Set literal strings after XAML loading: XML attributes normalize newlines
     # and tabs, and XAML can interpret a leading brace as a markup extension.
     $dialog.Title = $Title
@@ -2065,9 +2186,18 @@ function Show-ModernMessageDialog {
     $badgeFg = if ($IsError) { '#BA1A1A' } else { '#415F91' }
 
     $dialog = New-PanelView 'message' @{ PanelFlowDirection = [System.Windows.FlowDirection]$flowDirection; PanelBadgeBackground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeBg); PanelBadgeForeground = [System.Windows.Media.BrushConverter]::new().ConvertFromString($badgeFg); PanelMessageSymbol = $(if ($IsError) { '!' } else { 'i' }) }
+    $work = [System.Windows.SystemParameters]::WorkArea
+    $dialog.Width = [Math]::Min($dialog.Width, $work.Width)
+    $dialog.FindName('DialogMessageScroll').MaxHeight = [Math]::Max(60.0, [Math]::Min(480.0, $work.Height - 180.0))
     $dialog.Title = $Title
     $dialog.FindName('DialogMessage').Text = $Message
     $dialog.FindName('BtnOk').Content = Get-GesherText 'cp_dialog_ok'
+    $diagnostics = $dialog.FindName('BtnDiagnostics')
+    if ($IsError) {
+        $diagnostics.Visibility = 'Visible'
+        $diagnostics.Content = Get-GesherText 'cp_btn_export_logs'
+        $diagnostics.Add_Click({ Start-PanelDiagnostics 'Export' })
+    }
     $dialog.Owner = $window
     if ($window.Icon) { $dialog.Icon = $window.Icon }
     $btnOk = $dialog.FindName('BtnOk')
@@ -2957,11 +3087,20 @@ $btnProxyAll.Add_Click({
     if (Show-ProxyDialog) { $statusMessage.Text = Get-GesherText 'cp_proxy_saved' }
 })
 
-# The profile's logs folder (gesher-app.ps1 writes it; a portable install keeps its profile
-# beside the runtime), opened in File Explorer. Created first so a new install opens it too.
-function Open-PanelLogsFolder([string] $logs) {
-    [void][IO.Directory]::CreateDirectory($logs)
-    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $logs + '"')
+# Run collection outside the dispatcher so UAC and large logs do not freeze
+# heartbeat/close processing in the Control Center.
+function Start-PanelDiagnostics([string] $Action) {
+    $helper = Join-Path $here 'gesher-diagnostics.ps1'
+    $env:GESHER_PANEL_UI_LANGUAGE = $script:GesherUiLanguage
+    # Encode literal PowerShell arguments, including a drive-root profile's
+    # trailing slash. Always use the installed Windows PowerShell WPF host,
+    # even if the panel itself was launched from PowerShell 7.
+    $command = "& '" + $helper.Replace("'", "''") + "' -Action '" + $Action +
+        "' -ProfileRoot '" + $root.Replace("'", "''") + "'"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $hostPath = Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+    Start-Process -FilePath $hostPath -WindowStyle Hidden -ArgumentList @(
+        '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)
 }
 
 $sponsorUrl = 'https://github.com/sponsors/palmoni5'
@@ -2980,15 +3119,40 @@ $btnSponsorHeader.ToolTip = $sponsorUrl
 $btnSponsorHeader.Add_Click($openSponsorPage)
 
 $btnOpenLogs = $window.FindName('BtnOpenLogs')
-$btnOpenLogs.ToolTip = Join-Path $root 'logs'
+$btnOpenLogs.ToolTip = Get-GesherText 'cp_logs_current'
 $btnOpenLogs.Add_Click({
-    try { Open-PanelLogsFolder (Join-Path $root 'logs') }
+    try { Start-PanelDiagnostics 'Open' }
     catch {
         Show-ModernMessageDialog -Title (Get-GesherText 'cp_title') -Message (Get-GesherText 'cp_open_logs_failed' @($_.Exception.Message)) -IsError $true
     }
 })
 
+$window.FindName('BtnExportLogs').Add_Click({ Start-PanelDiagnostics 'Export' })
+
 # Attach click events through visual tree dispatcher
+function Show-AppIsolationMenu($button, [string] $pkg) {
+    if ($script:IsBusy) { return }
+    $menu = [System.Windows.Controls.ContextMenu]::new()
+    $menu.PlacementTarget = $button
+    $menu.Style = $window.FindResource('GesherAppContextMenu')
+    $menu.FlowDirection = $window.FlowDirection
+    foreach ($option in @(
+        @{Text = 'cp_app_isolation_restore'; Mode = 'isolated'},
+        @{Text = 'cp_app_isolation_unisolated'; Mode = 'unisolated'}
+    )) {
+        $item = [System.Windows.Controls.MenuItem]::new()
+        $item.Style = $window.FindResource('GesherAppContextMenuItem')
+        $item.Header = Get-GesherText $option.Text
+        $item.Tag = @{ Package = $pkg; Mode = $option.Mode }
+        $item.Add_Click({
+            param($sender, $event)
+            [void](Start-PanelAction 'AppIsolation' $sender.Tag)
+        })
+        [void]$menu.Items.Add($item)
+    }
+    $menu.IsOpen = $true
+}
+
 $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windows.RoutedEventHandler]{
     param($sender, $e)
     $box = $e.OriginalSource -as [System.Windows.Controls.CheckBox]
@@ -3008,6 +3172,8 @@ $appsList.AddHandler([System.Windows.Controls.Button]::ClickEvent, [System.Windo
             & $script:OnAppLaunch $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_app_info')) {
             & $script:OnAppDetails $pkg
+        } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_app_isolation')) {
+            Show-AppIsolationMenu $btn $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_uninstall')) {
             & $script:OnAppUninstall $pkg
         } elseif ($btn.Content -eq (Get-GesherText 'cp_btn_proxy')) {
@@ -3148,7 +3314,7 @@ function Update-AndroidHostIndicators([switch]$Force) {
         $window.FindName('AndroidChargingGlyph').Visibility =
             if ($snap.Charging) { 'Visible' } else { 'Collapsed' }
         $batteryDetail.Text = "$($snap.BatteryPercent)%"
-        $batteryStatus.Text = Get-GesherText $(if ($snap.Charging) { 'android_battery_charging' } else { 'android_battery_discharging' })
+        $batteryStatus.Text = Get-GesherText $(if ($snap.Charging) { 'android_battery_charging' } elseif ($snap.PluggedIn) { 'android_battery_plugged' } else { 'android_battery_discharging' })
     } else {
         $batteryRoot.Visibility = 'Collapsed'
         $batteryDetail.Text = '—'
@@ -3174,9 +3340,17 @@ function Update-AndroidHostIndicators([switch]$Force) {
 
 # Recent apps are *real visible Gesher windows*, not a simulated task list.
 # Validate the installation-specific executable on every activate/close request.
+function Get-AndroidRuntimePath {
+    $pf = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    if ($script:PrivateDesktop -and $pf) {
+        $protected = Join-Path $pf 'Gesher Raw USB Broker\runtime\dalvikvm.exe'
+        if ([IO.File]::Exists($protected)) { return $protected }
+    }
+    return Join-Path $here 'dalvikvm.exe'
+}
 function Update-AndroidRecentApps {
     try {
-        $expected = Join-Path $here 'dalvikvm.exe'
+        $expected = Get-AndroidRuntimePath
         $items = @([Gesher.PanelAndroidTasks]::ListWindows($expected))
         $window.FindName('AndroidRecentWindows').ItemsSource = $items
         $window.FindName('AndroidRecentEmpty').Visibility =
@@ -3194,27 +3368,34 @@ $window.FindName('AndroidRecentWindows').AddHandler(
         param($sender, $event)
         $btn = $event.OriginalSource -as [System.Windows.Controls.Button]
         if (-not $btn -or -not $btn.Tag) { return }
-        $expected = Join-Path $here 'dalvikvm.exe'
+        $expected = Get-AndroidRuntimePath
         try {
             if ($btn.Name -eq 'AndroidRecentClose') {
-                [void][Gesher.PanelAndroidTasks]::CloseWindow($btn.Tag,$expected)
+                if (-not [Gesher.PanelAndroidTasks]::CloseWindow($btn.Tag,$expected)) {
+                    Show-ModernMessageDialog -Title (Get-GesherText 'android_recents') -Message (Get-GesherText 'android_recent_action_failed') -IsError $true
+                }
                 Update-AndroidRecentApps
                 $event.Handled = $true
             } elseif ($btn.Name -eq 'AndroidRecentActivate') {
-                [void][Gesher.PanelAndroidTasks]::ActivateWindow($btn.Tag,$expected)
+                if (-not [Gesher.PanelAndroidTasks]::ActivateWindow($btn.Tag,$expected)) {
+                    Show-ModernMessageDialog -Title (Get-GesherText 'android_recents') -Message (Get-GesherText 'android_recent_action_failed') -IsError $true
+                }
                 $event.Handled = $true
             }
         } catch { Write-PanelLog "Android recent window action: $($_.Exception.Message)" }
     })
 function Update-AndroidClock {
     $now = [DateTime]::Now
+    Update-AndroidHostIndicators
+    $stamp = $now.ToString('yyyyMMddHHmm')
+    if ($script:AndroidClockStamp -eq $stamp) { return }
+    $script:AndroidClockStamp = $stamp
     ($window.FindName('AndroidHomeClock')).Text = $now.ToString('HH:mm')
     ($window.FindName('AndroidSystemTime')).Text = $now.ToString('HH:mm')
     $culture = if ($isHe) { [Globalization.CultureInfo]::GetCultureInfo('he-IL') } else {
         [Globalization.CultureInfo]::GetCultureInfo('en-US')
     }
     ($window.FindName('AndroidHomeDate')).Text = $now.ToString('dddd, d MMMM', $culture)
-    Update-AndroidHostIndicators
 }
 
 function Set-AndroidCategory([string] $page) {
@@ -3306,7 +3487,7 @@ function Show-AndroidScreen([string] $page) {
 
 function Go-AndroidBack {
     if ($script:InlineAppInfoState) {
-        $script:InlineAppInfoState.Destination = 'allapps'
+        $script:InlineAppInfoState.Destination = $script:InlineAppInfoState.ReturnTo
         $script:InlineAppInfoState.Frame.Continue = $false
         return
     }
@@ -3363,7 +3544,7 @@ $homeApps.AddHandler([System.Windows.Controls.Button]::ClickEvent,
         if ($pkg -eq '__gesher_settings__') {
             Show-AndroidScreen 'settings'
             $e.Handled = $true
-        } elseif ($pkg -match '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$') {
+        } elseif ($pkg -cmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z') {
             & $script:OnAppLaunch $pkg
             $e.Handled = $true
         }
@@ -3404,42 +3585,57 @@ $homeClearSearch.Add_Click({ $homeSearch.Clear(); [void]$homeSearch.Focus() })
 $settingsClearSearch.Add_Click({ $settingsSearch.Clear(); [void]$settingsSearch.Focus() })
 $homeSearch.Add_TextChanged({ Update-AndroidHomeApps })
 $settingsSearch.Add_TextChanged({ Update-AndroidSettingsSearch })
-# The native renderer and Settings both read HKCU (one desktop-user preference).
-# Do not rewrite Android's channel importance, posting permissions or histories.
-$notifyKey = 'Software\Gesher\Notifications'
-$notifyWindows = $window.FindName('AndroidNotifyWindows')
-$notifyAndroid = $window.FindName('AndroidNotifyAndroid')
-$script:LoadingNotifyChoice = $true
-try {
-    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($notifyKey)
-    $mode = if ($key) { [int]$key.GetValue('PopupStyle', 0) } else { 0 }
-    if ($key) { $key.Dispose() }
-    $notifyAndroid.IsChecked = ($mode -eq 1)
-    $notifyWindows.IsChecked = ($mode -ne 1)
-} finally { $script:LoadingNotifyChoice = $false }
-$saveNotifyChoice = {
-    if ($script:LoadingNotifyChoice) { return }
+# A protected runtime runs under a separate identity, not the desktop
+# user's HKCU. Keep native style selection only for same-user runtimes.
+if ($script:PrivateDesktop) {
+    $window.FindName('AndroidNotifyStyles').Visibility = 'Collapsed'
+    $window.FindName('AndroidNotifyNote').Visibility = 'Collapsed'
+    $window.FindName('AndroidNotifyExplanation').Text = Get-GesherText 'android_protected_notifications'
+    $desktopNotifications = $window.FindName('AndroidNotificationSettings')
+    $desktopNotifications.Visibility = 'Visible'
+    $desktopNotifications.Add_Click({
+        try { Start-Process -FilePath 'explorer.exe' -ArgumentList 'ms-settings:notifications' }
+        catch { Show-ModernMessageDialog -Title (Get-GesherText 'android_notifications') -Message $_.Exception.Message -IsError $true }
+    })
+} else {
+    # The native renderer and Settings both read HKCU (one desktop-user preference).
+    # Do not rewrite Android's channel importance, posting permissions or histories.
+    $notifyKey = 'Software\Gesher\Notifications'
+    $notifyWindows = $window.FindName('AndroidNotifyWindows')
+    $notifyAndroid = $window.FindName('AndroidNotifyAndroid')
+    $script:LoadingNotifyChoice = $true
     try {
-        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($notifyKey)
-        try { $key.SetValue('PopupStyle', [int]$(if ($notifyAndroid.IsChecked) { 1 } else { 0 }),
-                             [Microsoft.Win32.RegistryValueKind]::DWord) }
-        finally { $key.Dispose() }
-    } catch { Write-PanelLog "Android notification style: $($_.Exception.Message)" }
+        $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($notifyKey)
+        $mode = if ($key) { [int]$key.GetValue('PopupStyle', 0) } else { 0 }
+        if ($key) { $key.Dispose() }
+        $notifyAndroid.IsChecked = ($mode -eq 1)
+        $notifyWindows.IsChecked = ($mode -ne 1)
+    } finally { $script:LoadingNotifyChoice = $false }
+    $saveNotifyChoice = {
+        if ($script:LoadingNotifyChoice) { return }
+        try {
+            $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($notifyKey)
+            try { $key.SetValue('PopupStyle', [int]$(if ($notifyAndroid.IsChecked) { 1 } else { 0 }),
+                                 [Microsoft.Win32.RegistryValueKind]::DWord) }
+            finally { $key.Dispose() }
+        } catch { Write-PanelLog "Android notification style: $($_.Exception.Message)" }
+    }
+    $notifyWindows.Add_Checked($saveNotifyChoice)
+    $notifyAndroid.Add_Checked($saveNotifyChoice)
 }
-$notifyWindows.Add_Checked($saveNotifyChoice)
-$notifyAndroid.Add_Checked($saveNotifyChoice)
 
 $batteryPercentSwitch = $window.FindName('AndroidShowBatteryPercentage')
 $batteryPercentSwitch.IsChecked = [bool]$script:AndroidHostPrefs.ShowBatteryPercent
-$batteryPercentSwitch.Add_Checked({
-    $script:AndroidHostPrefs.ShowBatteryPercent = $true
-    Set-AndroidBatteryPreference $script:AndroidHostPrefs.File $true
-    Update-AndroidHostIndicators -Force
-})
-$batteryPercentSwitch.Add_Unchecked({
-    $script:AndroidHostPrefs.ShowBatteryPercent = $false
-    Set-AndroidBatteryPreference $script:AndroidHostPrefs.File $false
-    Update-AndroidHostIndicators -Force
+$batteryPercentSwitch.Add_Click({
+    try {
+        $show = [bool]$batteryPercentSwitch.IsChecked
+        Set-AndroidBatteryPreference $script:AndroidHostPrefs.File $show
+        $script:AndroidHostPrefs.ShowBatteryPercent = $show
+        Update-AndroidHostIndicators -Force
+    } catch {
+        $batteryPercentSwitch.IsChecked = [bool]$script:AndroidHostPrefs.ShowBatteryPercent
+        Show-ModernMessageDialog -Title (Get-GesherText 'android_battery') -Message (Get-GesherText 'android_pref_error') -IsError $true
+    }
 })
 ($window.FindName('AndroidBluetoothOpenWindows')).Add_Click({
     try { Start-Process -FilePath 'explorer.exe' -ArgumentList 'ms-settings:bluetooth' }
@@ -3474,8 +3670,7 @@ Update-AndroidHomeApps
 Update-AndroidClock
 Show-AndroidScreen 'home'
 $script:LiveTimer.Add_Tick({
-    if ($script:AndroidPage -eq 'home') { Update-AndroidClock }
-    elseif ($script:AndroidPage -in @('battery','bluetooth')) { Update-AndroidHostIndicators }
+    if ($window.IsVisible -and $window.WindowState -ne 'Minimized') { Update-AndroidClock }
     if ($script:AndroidPage -eq 'recents' -and [DateTime]::UtcNow -ge $script:AndroidRecentRefreshAt) {
         Update-AndroidRecentApps
     }

@@ -153,7 +153,7 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Border Name="IconContainer" Grid.Column="0" Width="48" Height="48" CornerRadius="24" Background="{DynamicResource PanelBadgeBackground}" VerticalAlignment="Top">
-                    <Image Name="AppIconImage" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    <Image Name="AppIconImage" FlowDirection="LeftToRight" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <TextBlock Name="DialogTitle" FontSize="24" FontWeight="SemiBold" Foreground="#191C20"/>
@@ -161,7 +161,7 @@
                 </StackPanel>
             </Grid>
 
-            <ScrollViewer Grid.Row="1" MaxHeight="430" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
+            <ScrollViewer Name="AndroidConfirmScroll" Grid.Row="1" MaxHeight="430" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
                 <StackPanel>
                 <TextBlock Name="DialogMessage" FontSize="15" FontWeight="Normal" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <TextBlock Name="DialogDetail" FontSize="13" Foreground="#596474" TextWrapping="Wrap" Visibility="Collapsed"/>
@@ -176,11 +176,11 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <WrapPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Name="BtnCancel" IsCancel="True" MinWidth="96"/>
                 <Border Width="10"/>
                 <Button Name="BtnConfirm" Style="{DynamicResource PanelConfirmStyle}" IsDefault="True" MinWidth="96"/>
-            </StackPanel>
+            </WrapPanel>
         </Grid>
     </Border>
 </Window>

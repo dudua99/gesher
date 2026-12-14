@@ -7,6 +7,10 @@ $root = Join-Path $env:TEMP ('gesher-inline-appinfo-' + [Guid]::NewGuid().ToStri
 New-Item -ItemType Directory -Force -Path $root | Out-Null
 $flowDirection = [System.Windows.FlowDirection]::LeftToRight
 $script:IsBusy = $false
+$script:AndroidPage = 'allapps'
+$script:PrivateDesktop = $false
+$script:IsolationTarget = $null
+function Show-AppIsolationMenu($button,[string]$pkg) { $script:IsolationTarget = $pkg }
 $script:InlineAppInfoState = $null
 $script:ViewState = @{ AppItems = @(
     [pscustomobject]@{
@@ -60,7 +64,18 @@ $timer.Add_Tick({
             $script:Failure = "Missing App Info control: $name"
         }
     }
-    Close-AndroidInlineAppInfo 'allapps'
+    try {
+        $isolation = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoIsolation')
+        $storage = [System.Windows.LogicalTreeHelper]::FindLogicalNode($body,'AppInfoLocalStorage')
+        if (($isolation.Visibility -eq 'Visible') -ne $script:PrivateDesktop -or
+            ($storage.Visibility -eq 'Collapsed') -ne $script:PrivateDesktop) {
+            throw 'Wrong profile isolation or local cache visibility'
+        }
+        if ($script:PrivateDesktop) {
+            $isolation.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent,$isolation))
+        }
+    } catch { $script:Failure = $_.Exception.Message }
+    finally { Close-AndroidInlineAppInfo }
 })
 $window.Show()
 try {
@@ -76,6 +91,18 @@ try {
     if ($script:InlineAppInfoState -or $script:ResultPage -ne 'allapps') {
         throw 'Inline App Info failed to return to the installed-apps Settings screen'
     }
+    $script:AndroidPage = 'home'
+    $script:PrivateDesktop = $true
+    $script:Observed = $false
+    $script:Ticks = 0
+    $script:ResultPage = $null
+    function Get-GesherAppProfileDirectory { throw 'Private app info attempted to read local data' }
+    $timer.Start()
+    Show-AndroidAppInfoWindow 'com.example.inline' -Inline
+    $timer.Stop()
+    if ($script:Failure) { throw $script:Failure }
+    if (-not $script:Observed -or $script:ResultPage -ne 'home' -or $script:IsolationTarget -cne 'com.example.inline' -or
+        $script:InlineAppInfoState -or $inlineHost.Content) { throw 'Private launcher App Info routing failed' }
     Write-Host 'PASS: functional App Info opens and closes inside the existing Settings window'
 } finally {
     $timer.Stop()

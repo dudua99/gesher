@@ -159,3 +159,41 @@ Go-AndroidBack
 if ($script:AndroidPage -ne 'home') { throw 'Back from Settings must return to launcher.' }
 $window.Close()
 Write-Host 'PASS Android home icon, search, nested Apps and navigation contracts'
+
+# 0.4.0 publishes package metadata in public-shell. Exercise that path
+# without accessing real app data, registry settings or the runtime.
+foreach ($name in 'Get-InstalledApps','Get-FileStamp','Get-PublicAppStamp','ConvertFrom-PropertiesEscapes') {
+    $fn = @($definitions | Where-Object Name -eq $name)
+    if ($fn.Count -ne 1) { throw "Missing production function $name" }
+    . ([scriptblock]::Create($fn[0].Extent.Text))
+}
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('gesher-public-ui-' + [Guid]::NewGuid().ToString('N'))
+$script:PublicShellRoot = Join-Path $fixture 'public-shell'
+try {
+    $desktop = Join-Path $script:PublicShellRoot 'desktop'
+    $app = Join-Path $script:PublicShellRoot 'com.example.entry'
+    $service = Join-Path $script:PublicShellRoot 'com.example.background'
+    foreach ($folder in $desktop, $app, $service) { [void][IO.Directory]::CreateDirectory($folder) }
+    $meta = Join-Path $app 'metadata.properties'
+    $label = ([string][char]0x05d2) + [char]0x05e9 + [char]0x05e8
+    [IO.File]::WriteAllLines($meta, [string[]]@("label=$label",'launcher=true'))
+    [IO.File]::WriteAllLines((Join-Path $service 'metadata.properties'),
+        [string[]]@('label=\u05d0\u05d1','launcher=false'))
+    [IO.File]::WriteAllText((Join-Path $desktop 'metadata.properties'), 'launcher=true')
+    $before = Get-PublicAppStamp
+    $stamps = @{}
+    $apps = @(Get-InstalledApps $stamps)
+    $visible = @($apps | Where-Object Launchable)
+    $hidden = @($apps | Where-Object { -not $_.Launchable })
+    if ($apps.Count -ne 2 -or $visible.Count -ne 1 -or $hidden.Count -ne 1 -or
+        $visible[0].Label -cne $label -or $visible[0].ShellDir -ne $app -or
+        $hidden[0].Label -cne (([string][char]0x05d0) + [char]0x05d1) -or
+        -not $stamps.ContainsKey($meta) -or -not $stamps.ContainsKey((Join-Path $app 'icon.ico'))) {
+        throw 'Public-shell metadata, labels, launcher flag, or refresh paths were lost'
+    }
+    [IO.File]::AppendAllText($meta, 'version=2')
+    if ($before -ceq (Get-PublicAppStamp)) { throw 'Public-shell update was not detected' }
+} finally {
+    if ([IO.Directory]::Exists($fixture)) { [IO.Directory]::Delete($fixture, $true) }
+}
+Write-Host 'PASS: private runtime public metadata, launcher visibility and change stamps'
