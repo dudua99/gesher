@@ -15,6 +15,8 @@ target_include_directories(gesher_desktop_compat PUBLIC ${_win_compat}
   ${AOSP_DIR}/libnativehelper/include_jni
   ${AOSP_DIR}/libnativehelper/include)
 target_compile_options(gesher_desktop_compat PRIVATE -Wall -Wextra -Werror)
+# Only the popup renderer needs the GDI declarations hidden by the host's NOGDI.
+set_property(SOURCE ${_win_compat}/android_heads_up.cc APPEND PROPERTY COMPILE_OPTIONS -UNOGDI)
 # These clipboard boundaries own C++ buffers and convert allocation failure to
 # an unavailable receipt. Override the global AOSP -fno-exceptions only here.
 set_property(SOURCE ${_win_compat}/clipboard_publication.cc

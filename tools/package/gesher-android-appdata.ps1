@@ -113,7 +113,7 @@ namespace Gesher {
 }
 
 function Get-GesherAppProfileDirectory([string]$profile,[string]$package) {
-    if ($package -cnotmatch '\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+\z' -or
+    if ($package -cnotmatch '\A[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+\z' -or
         $package.Length -gt 255) { throw "Invalid Android package identifier" }
     return [IO.Path]::GetFullPath((Join-Path $profile ("data/data/" + $package)))
 }

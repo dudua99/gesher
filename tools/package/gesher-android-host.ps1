@@ -142,13 +142,15 @@ function Get-AndroidHostSnapshot {
     $status = [System.Windows.Forms.SystemInformation]::PowerStatus
     $battery = $null
     $charging = $false
+    $pluggedIn = $false
     $hasBattery = (($status.BatteryChargeStatus -band
         [System.Windows.Forms.BatteryChargeStatus]::NoSystemBattery) -eq 0)
     if ($hasBattery -and $status.BatteryLifePercent -ge 0 -and
         $status.BatteryLifePercent -le 1) {
         $battery = [Math]::Max(0,[Math]::Min(100,[int][Math]::Round(
             $status.BatteryLifePercent * 100)))
-        $charging = $status.PowerLineStatus -eq
+        $charging = ($status.BatteryChargeStatus -band [System.Windows.Forms.BatteryChargeStatus]::Charging) -ne 0
+        $pluggedIn = $status.PowerLineStatus -eq
             [System.Windows.Forms.PowerLineStatus]::Online
     }
     $wifi = [Gesher.AndroidHostStatus]::WifiSignalPercent()
@@ -159,6 +161,7 @@ function Get-AndroidHostSnapshot {
     return [PSCustomObject]@{
         BatteryPercent = $battery
         Charging = $charging
+        PluggedIn = $pluggedIn
         BatteryAvailable = ($null -ne $battery)
         WifiSignal = $wifi
         Network = $network
@@ -168,7 +171,9 @@ function Get-AndroidHostSnapshot {
 
 # Only the display preference is persisted. Windows controls the actual battery.
 function Get-AndroidUiPreferences([string]$profile) {
-    $file = Join-Path $profile 'data/system/android-ui.properties'
+    $file = if ($script:PrivateDesktop) {
+        Join-Path $profile 'public-shell/desktop/android-ui.properties'
+    } else { Join-Path $profile 'data/system/android-ui.properties' }
     $showPercent = $false
     if (Test-Path -LiteralPath $file -PathType Leaf) {
         try {
@@ -186,7 +191,7 @@ function Get-AndroidUiPreferences([string]$profile) {
 function Set-AndroidBatteryPreference([string]$path, [bool]$show) {
     $folder = Split-Path -Parent $path
     [IO.Directory]::CreateDirectory($folder) | Out-Null
-    $tmp = $path + '.tmp'
+    $tmp = $path + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
     try {
         [IO.File]::WriteAllText($tmp,
             ('battery_percentage=' + $(if ($show) { 'true' } else { 'false' }) + [Environment]::NewLine),

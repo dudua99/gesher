@@ -363,19 +363,27 @@ public final class WindowsHost {
 
     /** Optional visual preference. The Windows notification center remains authoritative. */
     public static boolean androidHeadsUpEnabled() {
-        return available() && nativeAndroidHeadsUpEnabled();
+        if (!available()) return false;
+        try { return nativeAndroidHeadsUpEnabled(); }
+        catch (UnsatisfiedLinkError unavailable) { return false; }
     }
 
     public static int showAndroidHeadsUp(String appId, String tag, String group,
             String appLabel, String title, String text, String iconPath,
             String launchArguments, String[] labels, String[] arguments, boolean high) {
-        return available() ? nativeShowAndroidHeadsUp(appId, tag, group,
-                appLabel, title, text, iconPath, launchArguments, labels, arguments, high)
-                : 0x80004001;
+        if (!available()) return 0x80004001;
+        try {
+            return nativeShowAndroidHeadsUp(appId, tag, group, appLabel, title, text, iconPath,
+                    launchArguments, labels, arguments, high);
+        } catch (UnsatisfiedLinkError unavailable) {
+            return 0x80004001;  // Tell the caller to use the ordinary Windows banner.
+        }
     }
 
     private static void dismissAndroidHeadsUp(String appId, String tag, String group) {
-        if (available()) nativeDismissAndroidHeadsUp(appId, tag, group);
+        if (!available()) return;
+        try { nativeDismissAndroidHeadsUp(appId, tag, group); }
+        catch (UnsatisfiedLinkError unavailable) { /* No optional renderer to dismiss. */ }
     }
 
     /** Shows a toast; returns its HRESULT (0: shown). */
@@ -397,7 +405,8 @@ public final class WindowsHost {
 
     public static int clearToasts(String appId) {
         if (!available()) return 0x80004001;
-        nativeClearAndroidHeadsUps(appId);
+        try { nativeClearAndroidHeadsUps(appId); }
+        catch (UnsatisfiedLinkError unavailable) { /* Still remove the Windows notifications. */ }
         return nativeClearToasts(appId);
     }
 

@@ -357,7 +357,7 @@
         <Style x:Key="AndroidLauncherTile" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="6,8"/>
+            <Setter Property="Padding" Value="0,5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
@@ -595,7 +595,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Name="AndroidSystemTime" Text="--:--" FontSize="13" FontWeight="SemiBold"
+                <TextBlock Name="AndroidSystemTime" Text="--:--" FlowDirection="LeftToRight" FontSize="13" FontWeight="SemiBold"
                            Foreground="#20252E" VerticalAlignment="Center"/>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                             FlowDirection="LeftToRight">
@@ -623,6 +623,9 @@
                                    FontWeight="SemiBold" Foreground="#27364E"
                                    VerticalAlignment="Center" Visibility="Collapsed"
                                    Margin="0,0,5,0"/>
+                        <Path Name="AndroidChargingGlyph" Data="M7,0 L0,8 L4,8 L3,15 L10,6 L6,6 Z"
+                              Width="10" Height="15" Margin="0,0,4,0" VerticalAlignment="Center"
+                              Visibility="Collapsed" Fill="#126536" Stretch="Uniform"/>
                         <Grid Width="25" Height="15" VerticalAlignment="Center">
                             <Border Width="21" Height="13" HorizontalAlignment="Left"
                                     BorderBrush="#27364E" BorderThickness="1.3"
@@ -635,10 +638,6 @@
                                 <Border Name="AndroidBatteryFill" Width="0" Height="9"
                                         Background="#27364E" CornerRadius="1" HorizontalAlignment="Left"/>
                             </Border>
-                            <TextBlock Name="AndroidChargingGlyph" Text="&#x26A1;" FontSize="11"
-                                       Foreground="#FFFFFF" Visibility="Collapsed" FontWeight="Bold"
-                                       HorizontalAlignment="Left" Margin="5,-1,0,0"
-                                       VerticalAlignment="Center"/>
                         </Grid>
                     </StackPanel>
                 </StackPanel>
@@ -672,7 +671,7 @@
             </Canvas>
 
             <StackPanel Grid.Row="0" Margin="26,32,24,30" HorizontalAlignment="Left">
-                <TextBlock Name="AndroidHomeClock" Text="09:41" FontSize="64" FontWeight="Light"
+                <TextBlock Name="AndroidHomeClock" Text="--:--" FlowDirection="LeftToRight" FontSize="64" FontWeight="Light"
                            Foreground="#293853" FontFamily="Segoe UI Variable, Segoe UI"/>
                 <TextBlock Name="AndroidHomeDate" FontSize="14" Foreground="#40516B"
                            Margin="3,-2,0,4"/>
@@ -690,7 +689,7 @@
                             <DataTemplate>
                                 <Button Style="{StaticResource AndroidLauncherTile}"
                                         Tag="{Binding Package}"
-                                        Width="80" Height="108"
+                                        Width="82" Height="114"
                                         ToolTip="{Binding Label}"
                                         AutomationProperties.Name="{Binding Label}">
                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -743,7 +742,7 @@
                                         <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="Medium"
                                                    Foreground="#26344D" Width="78"
                                                    TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                                                   MaxHeight="34" TextWrapping="Wrap"
+                                                   LineHeight="16" LineStackingStrategy="BlockLineHeight" Height="32" TextWrapping="Wrap"
                                                    Margin="0,7,0,0"/>
                                     </StackPanel>
                                 </Button>
@@ -800,7 +799,7 @@
                            Text="{DynamicResource Text_android_settings}" FontWeight="SemiBold"
                            FontSize="28" Foreground="#222633" VerticalAlignment="Center" Margin="12,0,0,0"
                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-                <!-- v0.3.5's new support action: available in the Settings toolbar, not a large home banner. -->
+                <!-- Support action: available in the Settings toolbar, not a large home banner. -->
                 <Button Name="BtnSponsorHeader" Grid.Column="2" Width="48" Height="48" MinHeight="48"
                         Padding="10" Margin="6,0,0,0" Background="#FCE8F3" BorderBrush="#F9D6E9"
                         Foreground="#AC356D" VerticalAlignment="Center"
@@ -928,7 +927,7 @@
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
                         </Grid>
                     </Button>
-                    <!-- v0.3.5: PC shared storage with user-selected non-system drives. -->
+                    <!-- PC shared storage with user-selected non-system drives. -->
                     <Button Name="SettingsNavStorage" Style="{StaticResource AndroidDestination}" Tag="storage" AutomationProperties.Name="{DynamicResource Text_cp_pc_storage_title}" AutomationProperties.HelpText="{DynamicResource Text_android_storage_summary}" ToolTip="{DynamicResource Text_android_storage_summary}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -1119,11 +1118,11 @@
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="24" Foreground="#25354D"
                                            FontWeight="SemiBold"/>
-                                <TextBlock Text="{DynamicResource Text_android_notifications_explainer}" TextWrapping="Wrap"
+                                <TextBlock Name="AndroidNotifyExplanation" Text="{DynamicResource Text_android_notifications_explainer}" TextWrapping="Wrap"
                                            FontSize="14" Foreground="#586679" Margin="0,12,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="17,12">
+                        <Border Name="AndroidNotifyStyles" Background="#EEF1F8" CornerRadius="25" Padding="17,12">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_android_notifications_popup_style}" FontSize="15"
                                            Foreground="#25354D" FontWeight="SemiBold" Margin="2,6,0,10"/>
@@ -1135,8 +1134,10 @@
                                              FontSize="16" Foreground="#25354D" MinHeight="56"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{DynamicResource Text_android_notifications_note}" FontSize="13"
+                        <TextBlock Name="AndroidNotifyNote" Text="{DynamicResource Text_android_notifications_note}" FontSize="13"
                                    Foreground="#586679" TextWrapping="Wrap" Margin="12,16,12,0"/>
+                        <Button Name="AndroidNotificationSettings" Style="{StaticResource AndroidActionRow}"
+                                Visibility="Collapsed" Content="{DynamicResource Text_android_open_notifications}"/>
                     </StackPanel>
                 </ScrollViewer>
                 <ScrollViewer PanningMode="VerticalOnly" Name="AndroidBatteryPage" Visibility="Collapsed"
@@ -1162,7 +1163,7 @@
                                    TextWrapping="Wrap" Foreground="#5B6779" FontSize="13"/>
                     </StackPanel>
                 </ScrollViewer>
-                <!-- Preserve v0.3.5 PC-storage controls and their original code-behind names. -->
+                <!-- Preserve PC-storage controls and their original code-behind names. -->
                 <ScrollViewer PanningMode="VerticalOnly" Name="AndroidStoragePage" Visibility="Collapsed"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,16,20,24">
@@ -1275,7 +1276,7 @@
                                                        FontSize="13" Foreground="#55616F" TextWrapping="Wrap"
                                                        Margin="0,3,0,0"/>
                                         </StackPanel>
-                                        
+
                                     </Grid>
                                 </Button>
                             </StackPanel>
@@ -1304,7 +1305,7 @@
                                                    FontSize="13" Foreground="#55616F"
                                                    TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     </StackPanel>
-                                    
+
                                 </Grid>
                             </Button>
                         </Border>
@@ -1525,11 +1526,11 @@
                                             <TextBlock Text="{Binding Label}" ToolTip="{Binding Label}" FontSize="15" FontWeight="SemiBold"
                                                        Foreground="#222B3A" TextTrimming="CharacterEllipsis"
                                                        MaxHeight="42" TextWrapping="Wrap"/>
-                                            <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
+                                            <TextBlock Text="{Binding Package}" FlowDirection="LeftToRight" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
                                                        TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                             <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
-                                                       ToolTip="{Binding ProxyText}" FontSize="12" Foreground="#415F91"
-                                                       TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                       FontSize="12" Foreground="#48596F" TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding ProxyText}" Margin="0,3,0,0"/>
                                         </StackPanel>
                                         <Path Grid.Column="2" Data="M8,4 L15,12 L8,20"
                                               Stroke="#53647C" StrokeThickness="2.2" StrokeStartLineCap="Round"
@@ -1562,16 +1563,15 @@
                     <Button Name="BtnSponsor" Grid.Column="1" Content="{DynamicResource Text_cp_btn_sponsor}" FontSize="13" Foreground="#C11574" BorderBrush="#FCCEEE" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="#44474E" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                <ProgressBar Name="ActivityBar" Grid.Column="1" Width="140" Height="6" IsIndeterminate="False" Visibility="Hidden" VerticalAlignment="Center"/>
-                <Button Name="BtnOpenLogs" Grid.Column="2" Content="{DynamicResource Text_cp_btn_open_logs}" Padding="8,3" FontSize="13" BorderThickness="0" Foreground="#284777" Margin="12,0,0,0" VerticalAlignment="Center"/>
-            </Grid>
+            <TextBlock Name="StatusMessage" Text="{DynamicResource Text_cp_status_ready}"
+                       FontSize="13" Foreground="#44474E" Margin="8,4" TextWrapping="Wrap"/>
+            <ProgressBar Name="ActivityBar" Height="6" IsIndeterminate="False" Visibility="Hidden" Margin="8,4"/>
+            <WrapPanel Margin="0,4,0,0">
+                <Button Name="BtnOpenLogs" Content="{DynamicResource Text_cp_btn_open_logs}"
+                        Foreground="#284777" MinHeight="48" FontSize="13" Margin="0,0,8,8"/>
+                <Button Name="BtnExportLogs" Content="{DynamicResource Text_cp_btn_export_logs}"
+                        Foreground="#284777" MinHeight="48" FontSize="13" Margin="0,0,8,8"/>
+            </WrapPanel>
             </StackPanel>
         </Border>
     </Grid>
