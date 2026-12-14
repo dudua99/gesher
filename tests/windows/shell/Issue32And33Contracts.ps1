@@ -189,13 +189,23 @@ function Test-PreparedDialogText([string] $FunctionName, [bool] $OptionalText) {
             Text = $element.GetAttribute('Text')
             Content = $element.GetAttribute('Content')
             Visibility = $element.GetAttribute('Visibility')
+            MaxHeight = [double]::PositiveInfinity
             Handler = $null
         }
         $controls[$element.GetAttribute('Name')] | Add-Member -MemberType ScriptMethod -Name Add_Click -Value { param($handler) $this.Handler = $handler }
     }
-    $dialog = [pscustomobject]@{ Title = $dialogXaml.DocumentElement.GetAttribute('Title'); Controls = $controls; Resources = @{} }
+    # The dialog fits the work area (#781): model the window sizes the XAML declares.
+    $declaredWidth = $dialogXaml.DocumentElement.GetAttribute('Width')
+    $dialog = [pscustomobject]@{
+        Title = $dialogXaml.DocumentElement.GetAttribute('Title'); Controls = $controls; Resources = @{}
+        Width = $(if ($declaredWidth) { [double]$declaredWidth } else { [double]::NaN })
+        MaxHeight = [double]::PositiveInfinity
+    }
     $dialog | Add-Member -MemberType ScriptMethod -Name FindName -Value { param($name) $this.Controls[$name] }
     . ([scriptblock]::Create(($statements[($loadAt + 1)..($ownerAt - 1)] | ForEach-Object { $_.Extent.Text }) -join [Environment]::NewLine))
+    $workArea = [System.Windows.SystemParameters]::WorkArea
+    Assert-Dialog (-not ($dialog.Width -gt $workArea.Width)) 'Dialog fits the work area width'
+    if ($viewName -eq 'confirm') { Assert-Dialog ($dialog.MaxHeight -le $workArea.Height) 'Confirmation fits the work area height' }
     Assert-Dialog ($dialog.Title -ceq $Title) 'Dialog title retains literal braces, XML characters and all whitespace'
     Assert-Dialog ($dialog.FindName('DialogMessage').Text -ceq $Message) 'Dialog message retains CRLF, LF, tab and literal markup'
     if ($FunctionName -eq 'Show-ModernConfirmDialog') {
