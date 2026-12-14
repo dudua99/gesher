@@ -22,12 +22,11 @@
 
 #include "camera_mf.h"
 #include "core_jni_helpers.h"
+#include "gesher_jni.h"
 #include "location_win.h"
 
 namespace android {
 
-int RegisterGesherNatives(JNIEnv* env, const char* className, const JNINativeMethod* methods,
-                          int count);  // services_natives.cc
 void LogCameraDeliveryTrace();  // camera_frames.cc, opt-in recording diagnostics
 
 namespace {
