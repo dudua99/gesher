@@ -1000,6 +1000,7 @@ jobs:
         run: |
           python3 tools/i18n/check.py --check
           python3 tools/test_preferred_languages.py --sanitize
+          python3 tools/test_control_center_ui.py
 
       - name: App crash diagnosis and best-effort reporting contracts
         if: matrix.group == 'platform'
