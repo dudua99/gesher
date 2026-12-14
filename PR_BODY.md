@@ -8,9 +8,10 @@ The design, the Android-style Control Center and everything up to `ddc7d60d` are
 by **shishko** (#781, <https://github.com/shishkoM/gesher>, branch
 `feat/android-control-center-default-upstream`), unchanged and with his
 authorship. The project owner chose this design; this branch changes no
-design and adds no feature. It adds a merge with current `main`, the fixes
-step 1 found (each a test commit, then the fix), and an architecture
-reorganization with no behavior change.
+design and adds no feature. It adds merges with current `main`, the fixes
+step 1 found (each a test commit, then the fix), an architecture
+reorganization with no behavior change, and a place in App Info for the app
+isolation action `main` added (#644) to the old app row.
 
 ## Contract
 
@@ -24,6 +25,9 @@ behaviors the Control Center exposes keep their contracts and their code paths
   `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`).
 - App Info requests from Android (ADR 0087) keep the request/result queue
   (`gesher-panel-requests.ps1`, unchanged function bodies).
+- App isolation (#644) runs the same `gesher-app.ps1 app-isolation` action
+  through #644's menu; it is offered only when the installed private runtime
+  is present, as #644's row button was.
 - Status bar values remain the PC's real state (battery, network, Bluetooth
   radio), unchanged code in `gesher-panel-status.ps1`.
 
@@ -36,7 +40,10 @@ behaviors the Control Center exposes keep their contracts and their code paths
   computed it but #781's row template no longer bound it). Every upstream
   Control Center feature is reachable: #667 updates (Settings > System update),
   #674 battery optimization (App Info > Permissions), #698 support (the Settings
-  header button and the About card), #719 storage (Settings > Storage).
+  header button and the About card), #719 storage (Settings > Storage), and
+  #644 app isolation (App Info > Permissions > Isolation, with the installed
+  private runtime; #644 put it in the old dashboard row, which #781 replaced
+  by one App Info action).
 
 ## Step 1: what #781 had, against the problems found on the earlier branch
 
@@ -48,7 +55,13 @@ behaviors the Control Center exposes keep their contracts and their code paths
 | Setup / packaging installs every file | OK: `gesher.iss` installs `gesher-panel-appinfo.xaml`, `gesher-android-{host,appinfo,appdata}.ps1`, `gesher-app-context-menu.ps1`, `gesher-panel-native.ps1`; the portable ZIP is built from the same list (`package-portable.ps1`). The installed-package step of `ci.yml` now also checks them. | `2ee0eded` |
 | Upstream features #667, #674, #698, #719 and newer | OK, all reachable (see above). Newer `main` changes under `tools/package` since `2021b054` (#792, `gesher-app.ps1`) do not touch the Control Center. | merge `7b5d0f73` |
 
-Merge: `7b5d0f73` merges current `main` (`05af1782`) without conflicts.
+Merges: `7b5d0f73` merges `main` at `05af1782` without conflicts.
+`42a76368` merges `main` at `9783e4d` (#644, #815) after the restructuring:
+each change to the old panel script went to the module that owns that code
+(MERGE_NOTE.md lists where), #644's private-runtime code to a new module
+`gesher-panel-private-desktop.ps1`. #644's row Isolation button has no place in
+#781's Android rows, so `32485e3f` (test) and `a64b2368` (fix) put it in App
+Info.
 
 ## Architecture (no behavior change)
 
@@ -64,13 +77,59 @@ Merge: `7b5d0f73` merges current `main` (`05af1782`) without conflicts.
   scope.
 - `eea3d32e` the 3,498-line `gesher-control-panel.ps1` becomes a 395-line
   composition script and 22 modules by responsibility
-  (`gesher-panel-<module>.ps1`).
+  (`gesher-panel-<module>.ps1`); the #817 merge adds a 23rd,
+  `gesher-panel-private-desktop.ps1`.
 - `1cb57b98` docs/architecture.md describes the structure.
 - Tests: `tools/test_control_center_ui.py` (every resource key resolves, every
   used text exists in he/en in the source catalog, Setup installs every view,
   page and module), wired in `ci.yml` and `tools/ci/preflight_plan.py`.
 
 ## Validation
+
+### After merging `main` at `9783e4d` (#817)
+
+Fork run <https://github.com/dudua99/gesher/actions/runs/49282502058>
+(windows-2022, branch `ci/control-center-781-runner`, runner commit
+`69a2b175`). The reference is the same merge and the same two App Info commits
+made on `914a1bb7` (before the restructuring), branch
+`ref/control-center-781-main`; each head commit is compared with its
+reference by the view dump and the composed-panel AST:
+
+    VIEWS IDENTICAL 6d828821 -> 42a76368 (2420 lines, sha256 d03b1bfd4ac43729)
+    VIEWS IDENTICAL 565d8a71 -> a64b2368 (2594 lines, sha256 d8083be2c1c9be24)
+    AST 6d828821 -> 42a76368: AST DIFFERS: changed function Show-ModernConfirmDialog
+    AST 565d8a71 -> a64b2368: AST DIFFERS: changed function Show-ModernConfirmDialog
+
+(the intended style-key rename of `758cc90b`; nothing else differs). The view
+dump at `a64b2368` also holds App Info with the isolation row shown, in both
+languages.
+
+| Commit | What | Checks | Failed |
+| --- | --- | --- | --- |
+| `6d828821` | reference merge on `914a1bb7` | 32/32 | - |
+| `42a76368` | merge `main` | **32/32** | - |
+| `334153f0` / `32485e3f` | App Info isolation test, reference / head | 30/32 | App Info standalone and integrated lifecycle: "App Info isolation row missing or shown without the private runtime", "App Info does not offer isolation with the installed private runtime" (before the fix) |
+| `565d8a71` | reference fix | 32/32 | - |
+| `a64b2368` | head | **32/32** | - |
+
+Linux, local (head `a64b2368`):
+
+    $ python3 tools/test_control_center_ui.py
+    PASS: Control Center UI resources and texts (967 checks, 231 text keys)
+    $ python3 tools/i18n/generate.py --check && python3 tools/i18n/check.py --check
+    PASS: UI language selection, Hebrew, RTL, fallback and literal arguments
+    PASS: Launcher failure mapping 44 checks (real mapper and catalog; host language selection)
+    $ python3 tools/ci/test_preflight_plan.py
+    Ran 7 tests ... OK
+    $ python3 tests/windows/shell/android_material_contrast.py
+    {"checked": 105, "failures": []}
+    PASS: accessible literal text contrast across Android panels
+
+Negative control: with the new module left out of `gesher.iss`,
+`tools/test_control_center_ui.py` fails ("gesher.iss does not install
+gesher-panel-private-desktop.ps1").
+
+### Before the #817 merge (restructuring commits)
 
 Windows: fork run <https://github.com/dudua99/gesher/actions/runs/49245520397>
 (GitHub-hosted Windows Server 2022, branch `ci/control-center-781-runner`,
@@ -155,6 +214,12 @@ checked").
   (HUMAN_TEST.md); the fork runner is Windows Server 2022 without a Gesher build,
   installer or Android runtime, and runs only the Control Center checks listed
   above, not this repository's full `ci.yml` (no build, no installer, no e2e).
+- #644's private-runtime paths (`gesher-app.exe` present: desktop-state sync,
+  public-shell apps, private settings commands, the isolation menu and its
+  action) run only as the upstream checks exercise them; not with a real
+  installed private runtime. The App Info Isolation action was checked to
+  appear and route its package to #644's menu, not to change an app's
+  isolation.
 - The fork runner starts each `ci.yml` line in its own PowerShell process;
   `ci.yml` runs them in one step.
 - Screenshots (SCREENSHOTS.md, draft release `control-center-781-shots`) were

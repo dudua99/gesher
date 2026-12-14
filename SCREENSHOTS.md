@@ -10,9 +10,9 @@ confirmation dialogs 480 wide and the message dialog 460 wide.
 
 Where to get them:
 
-- Draft release **`control-center-781-shots`** in `dudua99/gesher` (38 PNG files),
-  published by run <https://github.com/dudua99/gesher/actions/runs/49243626462>
-  from commit `1cb57b98` (the branch head).
+- Draft release **`control-center-781-shots`** in `dudua99/gesher` (40 PNG files),
+  replaced by run <https://github.com/dudua99/gesher/actions/runs/49282502058>
+  from commit `a64b2368` (the branch head after merging `main` at `9783e4d`).
 - The workflow artifact `control-center-runner-<runner commit>` of the run named
   above (folder `shots/`); artifacts expire after 90 days.
 
@@ -44,6 +44,7 @@ activity). Recent apps is shown in its empty state.
 | `about` | Settings > About: support card, status line, Open logs (#698) | `en-about.png` | `he-about.png` |
 | `recents` | Recent apps (empty state) | `en-recents.png` | `he-recents.png` |
 | `appinfo` | App Info window (fixture: Maps) | `en-appinfo.png` | `he-appinfo.png` |
+| `appinfo-private` | App Info as the installed private runtime shows it: Permissions ends with Isolation (#644; new in this layout) | `en-appinfo-private.png` | `he-appinfo-private.png` |
 | `confirm` | Confirmation dialog, danger action (uninstall) | `en-confirm.png` | `he-confirm.png` |
 | `confirm-primary` | Confirmation dialog, primary action style | `en-confirm-primary.png` | `he-confirm-primary.png` |
 | `message` | Message dialog (an Open logs error) | `en-message.png` | `he-message.png` |

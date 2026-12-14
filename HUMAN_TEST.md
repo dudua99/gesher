@@ -20,7 +20,7 @@ file. PowerShell check (prints nothing when every file is there):
 
     $d = "$env:LOCALAPPDATA\Programs\Gesher"
     $pages = 'home','settings','device','apps','allapps','notifications','battery','storage','bluetooth','google','store','camera','updates','about','recents'
-    $modules = 'logs','preferences','proxy','runtime','metadata','apps','refresh','access','requests','dialogs','updates','camera','storage','accounts','background-actions','install','app-actions','support','navigation','status','recents','device-settings'
+    $modules = 'private-desktop','logs','preferences','proxy','runtime','metadata','apps','refresh','access','requests','dialogs','updates','camera','storage','accounts','background-actions','install','app-actions','support','navigation','status','recents','device-settings'
     @('gesher-panel-theme.xaml','gesher-panel-dashboard.xaml','gesher-panel-appinfo.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml',
       'gesher-android-host.ps1','gesher-android-appinfo.ps1','gesher-android-appdata.ps1','gesher-app-context-menu.ps1','gesher-panel-native.ps1') +
       ($pages | % { "gesher-panel-page-$_.xaml" }) + ($modules | % { "gesher-panel-$_.ps1" }) |
@@ -56,7 +56,7 @@ Back key each time.
 | Device | Status, the Support button (#698) in the Settings header, Start/Stop. Start the device: the status turns to running. |
 | Apps | See all apps, Install app, Network for all apps. |
 | Apps > See all apps | Every installed app. **The app from step 2 shows its proxy under its package name** (the only visible change against #781). Tap an app: App Info opens inside Settings. Right-click an app: shishko's context menu. |
-| App Info | Open (hidden for an app without a launcher activity), Uninstall, storage, Clear cache, Permissions (special access, including Battery optimization from #674), Network, Separate windows. |
+| App Info | Open (hidden for an app without a launcher activity), Uninstall, storage, Clear cache, Permissions (special access, including Battery optimization from #674), Network, Separate windows. With the installed private runtime (`gesher-app.exe` in the install directory), Permissions ends with **Isolation** (#644): it opens a menu with "Restore isolation and close app" and "Disable isolation…"; choosing one runs `gesher-app.ps1 app-isolation <package> <isolated or unisolated>` (Windows may ask for consent; cancelling leaves the app as it was). Without the private runtime the row is not shown. |
 | Notifications | The Windows / Android notification style choice. |
 | Battery | The PC's battery and charging state, the battery percentage switch. |
 | Storage | PC storage switch and one switch per drive (#719); the choice persists after reopening. |
