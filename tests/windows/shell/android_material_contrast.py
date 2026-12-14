@@ -8,7 +8,14 @@ from pathlib import Path
 
 HEX = re.compile(r"^#(?:[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
 
+STATIC_RESOURCE = re.compile(r"^\{StaticResource (\w+)\}$")
+# Named theme brushes (gesher-panel-theme.xaml) resolve to their colors.
+BRUSHES = {}
+
 def color(value):
+    named = STATIC_RESOURCE.fullmatch(value or "")
+    if named:
+        value = BRUSHES.get(named.group(1))
     if not HEX.fullmatch(value or ""):
         return None
     value = value[1:]
@@ -73,6 +80,9 @@ def inspect(path):
 
 def main():
     folder = Path(__file__).resolve().parents[3] / "tools" / "package"
+    for brush in ET.parse(folder / "gesher-panel-theme.xaml").getroot().iter():
+        if tag(brush) == "SolidColorBrush":
+            BRUSHES[brush.get("{http://schemas.microsoft.com/winfx/2006/xaml}Key")] = brush.get("Color")
     checked, failures = 0, []
     for path in sorted(folder.glob("gesher-panel-*.xaml")):
         n, problems = inspect(path)

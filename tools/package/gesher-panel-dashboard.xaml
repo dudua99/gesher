@@ -40,39 +40,39 @@
                             FlowDirection="LeftToRight">
                     <Grid Name="AndroidWiFiIcon" Width="20" Height="18" Visibility="Collapsed"
                           Margin="0,0,8,0" VerticalAlignment="Center">
-                        <Path Name="AndroidWifiHigh" Data="M1,5 Q10,-2 19,5" Stroke="#27364E"
+                        <Path Name="AndroidWifiHigh" Data="M1,5 Q10,-2 19,5" Stroke="{StaticResource StatusBarBrush}"
                               StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
-                        <Path Name="AndroidWifiMid" Data="M4,10 Q10,5 16,10" Stroke="#27364E"
+                        <Path Name="AndroidWifiMid" Data="M4,10 Q10,5 16,10" Stroke="{StaticResource StatusBarBrush}"
                               StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
-                        <Path Name="AndroidWifiLow" Data="M8,15 Q10,13 12,15" Stroke="#27364E"
+                        <Path Name="AndroidWifiLow" Data="M8,15 Q10,13 12,15" Stroke="{StaticResource StatusBarBrush}"
                               StrokeThickness="3.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Top"/>
                     </Grid>
                     <TextBlock Name="AndroidEthernetIcon" Text="&#xE839;" FontFamily="Segoe MDL2 Assets"
-                               FontSize="17" Foreground="#27364E" Visibility="Collapsed"
+                               FontSize="17" Foreground="{StaticResource StatusBarBrush}" Visibility="Collapsed"
                                Margin="0,0,9,0" VerticalAlignment="Center"/>
                     <TextBlock Name="AndroidOfflineIcon" Text="&#x26A0;" FontSize="14"
-                               Foreground="#27364E" Visibility="Collapsed"
+                               Foreground="{StaticResource StatusBarBrush}" Visibility="Collapsed"
                                Margin="0,0,8,0" VerticalAlignment="Center"/>
                     <StackPanel Name="AndroidBatteryRoot" Orientation="Horizontal" Visibility="Collapsed"
                                 VerticalAlignment="Center">
                         <TextBlock Name="AndroidBatteryPercent" Text="" FontSize="13"
-                                   FontWeight="SemiBold" Foreground="#27364E"
+                                   FontWeight="SemiBold" Foreground="{StaticResource StatusBarBrush}"
                                    VerticalAlignment="Center" Visibility="Collapsed"
                                    Margin="0,0,5,0"/>
                         <Grid Width="25" Height="15" VerticalAlignment="Center">
                             <Border Width="21" Height="13" HorizontalAlignment="Left"
-                                    BorderBrush="#27364E" BorderThickness="1.3"
+                                    BorderBrush="{StaticResource StatusBarBrush}" BorderThickness="1.3"
                                     CornerRadius="3" Background="Transparent"/>
-                            <Border Width="2" Height="6" Background="#27364E" CornerRadius="1"
+                            <Border Width="2" Height="6" Background="{StaticResource StatusBarBrush}" CornerRadius="1"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"/>
                             <Border Width="17" Height="9" HorizontalAlignment="Left"
                                     Margin="2,0,0,0" VerticalAlignment="Center"
                                     Background="Transparent" ClipToBounds="True">
                                 <Border Name="AndroidBatteryFill" Width="0" Height="9"
-                                        Background="#27364E" CornerRadius="1" HorizontalAlignment="Left"/>
+                                        Background="{StaticResource StatusBarBrush}" CornerRadius="1" HorizontalAlignment="Left"/>
                             </Border>
                             <TextBlock Name="AndroidChargingGlyph" Text="&#x26A1;" FontSize="11"
                                        Foreground="#FFFFFF" Visibility="Collapsed" FontWeight="Bold"
@@ -289,11 +289,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_device}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_device_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -313,11 +313,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_all_apps}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_apps_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -336,10 +336,10 @@
                                       Data="M12,22 C13.1,22 14,21.1 14,20 L10,20 C10,21.1 10.9,22 12,22 Z M18,16 L18,11 C18,7.8 16.3,5.4 13,4.7 L13,3.8 C13,3.25 12.55,2.8 12,2.8 C11.45,2.8 11,3.25 11,3.8 L11,4.7 C7.7,5.4 6,7.8 6,11 L6,16 L4,18 L4,19 L20,19 L20,18 Z"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
-                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="16" FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
-                                <TextBlock Text="{DynamicResource Text_android_notifications_summary}" TextWrapping="Wrap" FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="16" FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Text_android_notifications_summary}" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -358,10 +358,10 @@
                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
-                                <TextBlock Text="{DynamicResource Text_android_battery}" FontSize="16" FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
-                                <TextBlock Text="{DynamicResource Text_android_battery_summary}" FontSize="12" TextWrapping="Wrap" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{DynamicResource Text_android_battery}" FontSize="16" FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Text_android_battery_summary}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -384,11 +384,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_cp_pc_storage_title}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_storage_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -407,10 +407,10 @@
                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
-                                <TextBlock Text="{DynamicResource Text_android_bluetooth}" FontSize="16" FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
-                                <TextBlock Text="{DynamicResource Text_android_bluetooth_summary}" FontSize="12" TextWrapping="Wrap" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{DynamicResource Text_android_bluetooth}" FontSize="16" FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{DynamicResource Text_android_bluetooth_summary}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -431,11 +431,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_google}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_google_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -455,11 +455,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_store}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_store_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -485,11 +485,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_camera}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_camera_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -509,11 +509,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_updates}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_updates_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -533,11 +533,11 @@
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,4,0">
                                 <TextBlock Text="{DynamicResource Text_android_about}" FontSize="16"
-                                           FontWeight="Medium" Foreground="#191C20" TextWrapping="Wrap"/>
+                                           FontWeight="Medium" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
                                 <TextBlock Text="{DynamicResource Text_android_about_summary}" TextWrapping="Wrap"
-                                           FontSize="13" Foreground="#646974" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                           FontSize="13" Foreground="{StaticResource SupportingTextBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="#6A707D" StrokeThickness="2.2"
+                            <Path Grid.Column="2" Data="M8,4 L15,12 L8,20" Stroke="{StaticResource ChevronBrush}" StrokeThickness="2.2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                   Width="16" Height="24" Stretch="Uniform" FlowDirection="{DynamicResource PanelFlowDirection}"
                                   VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
@@ -546,7 +546,7 @@
                         </StackPanel>
                     </Border>
                     <TextBlock Name="AndroidSettingsNoMatches" AutomationProperties.LiveSetting="Polite" Text="{DynamicResource Text_android_search_no_matches}"
-                               Visibility="Collapsed" TextAlignment="Center" Foreground="#646974"
+                               Visibility="Collapsed" TextAlignment="Center" Foreground="{StaticResource SupportingTextBrush}"
                                Margin="10,34,10,0" FontSize="15" TextWrapping="Wrap"/>
                 </StackPanel>
             </ScrollViewer>
@@ -556,26 +556,26 @@
                     <StackPanel Margin="20,16,20,22">
                         <Border Background="#E5ECFC" CornerRadius="27" Padding="22,24" Margin="0,0,0,16">
                             <StackPanel>
-                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="24" Foreground="#25354D"
+                                <TextBlock Text="{DynamicResource Text_android_notifications}" FontSize="24" Foreground="{StaticResource SettingsTextBrush}"
                                            FontWeight="SemiBold"/>
                                 <TextBlock Text="{DynamicResource Text_android_notifications_explainer}" TextWrapping="Wrap"
-                                           FontSize="14" Foreground="#586679" Margin="0,12,0,0"/>
+                                           FontSize="14" Foreground="{StaticResource SettingsSupportingTextBrush}" Margin="0,12,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="17,12">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="25" Padding="17,12">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_android_notifications_popup_style}" FontSize="15"
-                                           Foreground="#25354D" FontWeight="SemiBold" Margin="2,6,0,10"/>
+                                           Foreground="{StaticResource SettingsTextBrush}" FontWeight="SemiBold" Margin="2,6,0,10"/>
                                 <RadioButton Name="AndroidNotifyWindows" AutomationProperties.HelpText="{DynamicResource Text_android_notifications_note}" GroupName="NotifyStyle"
                                              Content="{DynamicResource Text_android_notifications_windows}"
-                                             FontSize="16" Foreground="#25354D" MinHeight="56"/>
+                                             FontSize="16" Foreground="{StaticResource SettingsTextBrush}" MinHeight="56"/>
                                 <RadioButton Name="AndroidNotifyAndroid" AutomationProperties.HelpText="{DynamicResource Text_android_notifications_note}" GroupName="NotifyStyle"
                                              Content="{DynamicResource Text_android_notifications_android}"
-                                             FontSize="16" Foreground="#25354D" MinHeight="56"/>
+                                             FontSize="16" Foreground="{StaticResource SettingsTextBrush}" MinHeight="56"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="{DynamicResource Text_android_notifications_note}" FontSize="13"
-                                   Foreground="#586679" TextWrapping="Wrap" Margin="12,16,12,0"/>
+                                   Foreground="{StaticResource SettingsSupportingTextBrush}" TextWrapping="Wrap" Margin="12,16,12,0"/>
                     </StackPanel>
                 </ScrollViewer>
                 <ScrollViewer PanningMode="VerticalOnly" Name="AndroidBatteryPage" Visibility="Collapsed"
@@ -592,7 +592,7 @@
                         </Border>
                         <TextBlock Text="{DynamicResource Text_android_battery_settings}" Foreground="#405F93"
                                    FontSize="14" FontWeight="SemiBold" Margin="12,8,0,12"/>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="17,12">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="25" Padding="17,12">
                             <CheckBox Name="AndroidShowBatteryPercentage" MinHeight="56"
                                       Content="{DynamicResource Text_android_battery_percentage}"
                                       ToolTip="{DynamicResource Text_android_battery_percentage_desc}"/>
@@ -608,25 +608,25 @@
                         <Border Background="#E6EAF9" CornerRadius="27" Padding="22,24" Margin="0,0,0,16">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_cp_pc_storage_title}" FontSize="24"
-                                           Foreground="#25354D" FontWeight="SemiBold"/>
+                                           Foreground="{StaticResource SettingsTextBrush}" FontWeight="SemiBold"/>
                                 <TextBlock Text="{DynamicResource Text_cp_pc_storage_desc}" FontSize="14"
-                                           Foreground="#586679" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                                           Foreground="{StaticResource SettingsSupportingTextBrush}" TextWrapping="Wrap" Margin="0,12,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="18,14" Margin="0,0,0,14">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="25" Padding="18,14" Margin="0,0,0,14">
                             <CheckBox Name="PcStorageEnabled" MinHeight="56"
                                       Content="{DynamicResource Text_cp_pc_storage_enable}"
                                       ToolTip="{DynamicResource Text_cp_pc_storage_enable_hint}"/>
                         </Border>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="18,16">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="25" Padding="18,16">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource Text_cp_pc_storage_drives}" FontSize="15"
-                                           FontWeight="SemiBold" Foreground="#25354D" Margin="0,0,0,12"/>
+                                           FontWeight="SemiBold" Foreground="{StaticResource SettingsTextBrush}" Margin="0,0,0,12"/>
                                 <WrapPanel Name="PcStorageDrivesPanel" Orientation="Vertical"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="{DynamicResource Text_cp_pc_storage_blocked_note}" FontSize="13"
-                                   Foreground="#586679" TextWrapping="Wrap" Margin="12,17,12,0"/>
+                                   Foreground="{StaticResource SettingsSupportingTextBrush}" TextWrapping="Wrap" Margin="12,17,12,0"/>
                     </StackPanel>
                 </ScrollViewer>
                 <ScrollViewer PanningMode="VerticalOnly" Name="AndroidBluetoothPage" Visibility="Collapsed"
@@ -639,10 +639,10 @@
                                 <TextBlock Text="{DynamicResource Text_android_bluetooth}" FontSize="24"
                                            Foreground="#26344A" FontWeight="SemiBold" Margin="0,12,0,0"/>
                                 <TextBlock Name="AndroidBluetoothStatus" Text="{DynamicResource Text_android_bluetooth_host}"
-                                           FontSize="14" Foreground="#586679" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                           FontSize="14" Foreground="{StaticResource SettingsSupportingTextBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border Background="#EEF1F8" CornerRadius="25" Padding="5">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="25" Padding="5">
                             <StackPanel>
                                 <Button Name="AndroidBluetoothOpenWindows" Style="{StaticResource AndroidActionRow}"
                                         Content="{DynamicResource Text_android_bluetooth_pair}"/>
@@ -651,7 +651,7 @@
                             </StackPanel>
                         </Border>
                         <TextBlock Text="{DynamicResource Text_android_bluetooth_note}" FontSize="13"
-                                   Foreground="#586679" Margin="12,20,12,0" TextWrapping="Wrap"/>
+                                   Foreground="{StaticResource SettingsSupportingTextBrush}" Margin="12,20,12,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </ScrollViewer>
                 <!-- Android Settings > Apps, with install and app management kept inside Settings. -->
@@ -661,9 +661,9 @@
                     <StackPanel Margin="18,12,18,20">
                         <TextBlock Text="{DynamicResource Text_android_apps_summary}" Foreground="#616B80"
                                    FontSize="14" TextWrapping="Wrap" Margin="12,2,12,22"/>
-                        <TextBlock Text="{DynamicResource Text_android_apps_manage}" Foreground="#415F91"
+                        <TextBlock Text="{DynamicResource Text_android_apps_manage}" Foreground="{StaticResource PrimaryBrush}"
                                    FontWeight="SemiBold" FontSize="14" Margin="12,0,0,10"/>
-                        <Border Background="#EEF1F8" CornerRadius="26" Padding="5">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="26" Padding="5">
                             <StackPanel>
                                 <Button Name="AndroidAppsSeeAll" Style="{StaticResource AndroidDestination}">
                                     <Grid>
@@ -681,7 +681,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
                                             <TextBlock Text="{DynamicResource Text_android_see_all_apps}" TextWrapping="Wrap"
-                                                       FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
+                                                       FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}"/>
                                             <TextBlock Name="AndroidAppsCount" FontSize="13"
                                                        Foreground="#55616F" Margin="0,3,0,0"/>
                                         </StackPanel>
@@ -709,7 +709,7 @@
                                         </Border>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
                                             <TextBlock Text="{DynamicResource Text_android_install}"
-                                                       FontSize="15" FontWeight="SemiBold" Foreground="#191C20"/>
+                                                       FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}"/>
                                             <TextBlock Text="{DynamicResource Text_android_install_summary}"
                                                        FontSize="13" Foreground="#55616F" TextWrapping="Wrap"
                                                        Margin="0,3,0,0"/>
@@ -719,9 +719,9 @@
                                 </Button>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{DynamicResource Text_android_apps_more}" Foreground="#415F91"
+                        <TextBlock Text="{DynamicResource Text_android_apps_more}" Foreground="{StaticResource PrimaryBrush}"
                                    FontWeight="SemiBold" FontSize="14" Margin="12,27,0,10"/>
-                        <Border Background="#EEF1F8" CornerRadius="26" Padding="5">
+                        <Border Background="{StaticResource SurfaceContainerBrush}" CornerRadius="26" Padding="5">
                             <Button Name="AndroidAppsNetwork" Style="{StaticResource AndroidDestination}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -737,7 +737,7 @@
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
                                         <TextBlock Text="{DynamicResource Text_cp_btn_proxy_all}"
-                                                   FontSize="15" FontWeight="SemiBold" Foreground="#191C20"
+                                                   FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}"
                                                    TextWrapping="Wrap"/>
                                         <TextBlock Text="{DynamicResource Text_android_network_summary}"
                                                    FontSize="13" Foreground="#55616F"
@@ -766,14 +766,14 @@
         <Border Name="AndroidDeviceCard" Grid.Row="0" Background="Transparent" BorderThickness="0" Padding="4,8" Margin="0,0,0,12">
             <StackPanel>
                 <StackPanel>
-                    <TextBlock Text="{DynamicResource Text_cp_title}" FontSize="21" FontWeight="SemiBold" Foreground="#191C20"/>
-                    <TextBlock Text="{DynamicResource Text_cp_subtitle}" FontSize="14" Foreground="#596474" Margin="0,4,0,0"/>
+                    <TextBlock Text="{DynamicResource Text_cp_title}" FontSize="21" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                    <TextBlock Text="{DynamicResource Text_cp_subtitle}" FontSize="14" Foreground="{StaticResource DescriptionTextBrush}" Margin="0,4,0,0"/>
                 </StackPanel>
                 <StackPanel Orientation="Vertical" Margin="0,14,0,0">
                     <Border Background="#E1E9F4" CornerRadius="24" Padding="9,7" Margin="0,0,0,10" HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal">
-                            <Border Name="DeviceIndicator" Width="10" Height="10" CornerRadius="5" Background="#74777F" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                            <TextBlock Name="DeviceStatusText" Text="{DynamicResource Text_cp_device_stopped}" FontSize="14" FontWeight="SemiBold" Foreground="#284777" VerticalAlignment="Center"/>
+                            <Border Name="DeviceIndicator" Width="10" Height="10" CornerRadius="5" Background="{StaticResource OutlineBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Name="DeviceStatusText" Text="{DynamicResource Text_cp_device_stopped}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource OnPrimaryContainerBrush}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Border>
                     <Button Name="BtnToggleDevice" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_start}"/>
@@ -787,19 +787,19 @@
         <StackPanel Name="ServicesCards" Margin="0,0,0,16">
 
             <!-- Card 1: Google Play (microG) -->
-            <Border Name="AndroidGoogleCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
+            <Border Name="AndroidGoogleCard" Background="{StaticResource SurfaceContainerLowBrush}" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource Text_cp_microg_title}" FontSize="16" FontWeight="Bold" Foreground="#191C20"/>
-                        <Border Grid.Column="1" Name="MicrogBadge" CornerRadius="12" Padding="8,2" Background="#EEF1F8">
-                            <TextBlock Name="MicrogBadgeText" Text="{DynamicResource Text_cp_microg_disabled}" FontSize="12" FontWeight="SemiBold" Foreground="#44474E"/>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Text_cp_microg_title}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                        <Border Grid.Column="1" Name="MicrogBadge" CornerRadius="12" Padding="8,2" Background="{StaticResource SurfaceContainerBrush}">
+                            <TextBlock Name="MicrogBadgeText" Text="{DynamicResource Text_cp_microg_disabled}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceVariantBrush}"/>
                         </Border>
                     </Grid>
-                    <TextBlock Text="{DynamicResource Text_cp_microg_desc}" TextWrapping="Wrap" FontSize="14" Foreground="#596474" Margin="0,0,0,16"/>
+                    <TextBlock Text="{DynamicResource Text_cp_microg_desc}" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource DescriptionTextBrush}" Margin="0,0,0,16"/>
                     <StackPanel>
                         <Button Name="BtnEnableMicrog" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_enable_microg}"/>
                         <Button Name="BtnGoogleLogin" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_google_login}"/>
@@ -811,19 +811,19 @@
             </Border>
 
             <!-- Card 2: App Store (Aurora Store) -->
-            <Border Name="AndroidStoreCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14">
+            <Border Name="AndroidStoreCard" Background="{StaticResource SurfaceContainerLowBrush}" BorderThickness="0" CornerRadius="24" Padding="14">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{DynamicResource Text_cp_store_title}" FontSize="16" FontWeight="Bold" Foreground="#191C20"/>
-                        <Border Grid.Column="1" Name="StoreBadge" CornerRadius="12" Padding="8,2" Background="#EEF1F8">
-                            <TextBlock Name="StoreBadgeText" Text="{DynamicResource Text_cp_store_not_installed}" FontSize="12" FontWeight="SemiBold" Foreground="#44474E"/>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource Text_cp_store_title}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                        <Border Grid.Column="1" Name="StoreBadge" CornerRadius="12" Padding="8,2" Background="{StaticResource SurfaceContainerBrush}">
+                            <TextBlock Name="StoreBadgeText" Text="{DynamicResource Text_cp_store_not_installed}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceVariantBrush}"/>
                         </Border>
                     </Grid>
-                    <TextBlock Text="{DynamicResource Text_cp_store_desc}" TextWrapping="Wrap" FontSize="14" Foreground="#596474" Margin="0,0,0,16"/>
+                    <TextBlock Text="{DynamicResource Text_cp_store_desc}" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource DescriptionTextBrush}" Margin="0,0,0,16"/>
                     <StackPanel>
                         <Button Name="BtnInstallStore" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_install_store}"/>
                         <Button Name="BtnOpenStore" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_btn_open_store}"/>
@@ -833,13 +833,13 @@
         </StackPanel>
 
         <!-- Runtime updates: network work never runs on the WPF dispatcher. -->
-        <Border Name="AndroidUpdatesCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
+        <Border Name="AndroidUpdatesCard" Background="{StaticResource SurfaceContainerLowBrush}" BorderThickness="0" CornerRadius="24" Padding="14" Margin="0,0,0,12">
             <StackPanel>
                 <StackPanel Margin="0,0,0,12">
-                    <TextBlock Text="{DynamicResource Text_cp_update_title}" FontSize="15" FontWeight="Bold" Foreground="#191C20"/>
-                    <TextBlock Name="UpdateVersionText" FontSize="13" Foreground="#596474" Margin="0,4,0,0"/>
-                    <TextBlock Name="UpdateStatusText" TextWrapping="Wrap" FontSize="14" Foreground="#44474E" Margin="0,5,0,0"/>
-                    <CheckBox Name="AutomaticUpdateChecks" Content="{DynamicResource Text_cp_update_automatic}" ToolTip="{DynamicResource Text_cp_update_automatic_hint}" FontSize="14" Foreground="#44474E" Margin="0,9,0,0"/>
+                    <TextBlock Text="{DynamicResource Text_cp_update_title}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                    <TextBlock Name="UpdateVersionText" FontSize="13" Foreground="{StaticResource DescriptionTextBrush}" Margin="0,4,0,0"/>
+                    <TextBlock Name="UpdateStatusText" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="0,5,0,0"/>
+                    <CheckBox Name="AutomaticUpdateChecks" Content="{DynamicResource Text_cp_update_automatic}" ToolTip="{DynamicResource Text_cp_update_automatic_hint}" FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="0,9,0,0"/>
                 </StackPanel>
                 <StackPanel>
                     <Button Name="BtnCheckUpdate" Style="{StaticResource AndroidCommandRow}" Content="{DynamicResource Text_cp_update_check}"/>
@@ -853,10 +853,10 @@
         </Border>
 
         <!-- Camera -->
-        <Border Name="AndroidCameraCard" Background="#F0F2F9" BorderThickness="0" CornerRadius="24" Padding="14">
+        <Border Name="AndroidCameraCard" Background="{StaticResource SurfaceContainerLowBrush}" BorderThickness="0" CornerRadius="24" Padding="14">
             <StackPanel>
-                <TextBlock Text="{DynamicResource Text_cp_camera_title}" FontSize="16" FontWeight="Bold" Foreground="#191C20"/>
-                <CheckBox Name="CameraImagePickerFallback" Content="{DynamicResource Text_cp_camera_image_picker}" ToolTip="{DynamicResource Text_cp_camera_image_picker_hint}" FontSize="14" Foreground="#44474E" Margin="0,9,0,0"/>
+                <TextBlock Text="{DynamicResource Text_cp_camera_title}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                <CheckBox Name="CameraImagePickerFallback" Content="{DynamicResource Text_cp_camera_image_picker}" ToolTip="{DynamicResource Text_cp_camera_image_picker_hint}" FontSize="14" Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="0,9,0,0"/>
             </StackPanel>
         </Border>
         </StackPanel>
@@ -871,18 +871,18 @@
             <GridSplitter.Template>
                 <ControlTemplate TargetType="GridSplitter">
                     <Border Name="Track" Background="Transparent">
-                        <Border Name="Grip" Width="48" Height="4" CornerRadius="2" Background="#C4C6D0"
+                        <Border Name="Grip" Width="48" Height="4" CornerRadius="2" Background="{StaticResource OutlineVariantBrush}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Grip" Property="Background" Value="#415F91"/>
+                            <Setter TargetName="Grip" Property="Background" Value="{StaticResource PrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsDragging" Value="True">
-                            <Setter TargetName="Grip" Property="Background" Value="#415F91"/>
+                            <Setter TargetName="Grip" Property="Background" Value="{StaticResource PrimaryBrush}"/>
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Grip" Property="Background" Value="#415F91"/>
+                            <Setter TargetName="Grip" Property="Background" Value="{StaticResource PrimaryBrush}"/>
                             <Setter TargetName="Grip" Property="Height" Value="6"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -891,7 +891,7 @@
         </GridSplitter>
 
         <!-- Installed Applications Section -->
-        <Border Name="ApplicationsSection" Grid.Row="3" Background="#FFFFFF" BorderBrush="#E0E2EC" BorderThickness="1" CornerRadius="24" Padding="12">
+        <Border Name="ApplicationsSection" Grid.Row="3" Background="#FFFFFF" BorderBrush="{StaticResource SurfaceVariantBrush}" BorderThickness="1" CornerRadius="24" Padding="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -900,8 +900,8 @@
                 </Grid.RowDefinitions>
                 <StackPanel Grid.Row="0" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="{DynamicResource Text_cp_apps_title}" FontSize="18" FontWeight="Bold" Foreground="#191C20"/>
-                        <TextBlock Text="{DynamicResource Text_cp_drag_drop_hint}" FontSize="12" Foreground="#596474" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        <TextBlock Text="{DynamicResource Text_cp_apps_title}" FontSize="18" FontWeight="Bold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                        <TextBlock Text="{DynamicResource Text_cp_drag_drop_hint}" FontSize="12" Foreground="{StaticResource DescriptionTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                     </StackPanel>
                     <WrapPanel Margin="0,12,0,0">
                         <Button Name="BtnProxyAll" Content="{DynamicResource Text_cp_btn_proxy_all}" ToolTip="{DynamicResource Text_cp_proxy_desc}" Margin="0,0,8,6"/>
@@ -912,21 +912,21 @@
                 <!-- Filters the list by application name or package as the user types. -->
                 <Grid Grid.Row="1" Margin="0,0,0,10" HorizontalAlignment="Stretch">
                     <TextBox Name="AppSearch" Style="{StaticResource MaterialSearchBox}" Padding="30,9,28,9" FontSize="15" VerticalContentAlignment="Center"
-                             BorderBrush="#C4C6D0" Foreground="#191C20"
+                             BorderBrush="{StaticResource OutlineVariantBrush}" Foreground="{StaticResource OnSurfaceBrush}"
                              AutomationProperties.Name="{DynamicResource Text_cp_apps_search_placeholder}"/>
-                    <Path Data="M 6,1 A 5,5 0 1 1 5.99,1 M 9.6,9.6 L 13,13" Stroke="#74777F" StrokeThickness="1.6"
+                    <Path Data="M 6,1 A 5,5 0 1 1 5.99,1 M 9.6,9.6 L 13,13" Stroke="{StaticResource OutlineBrush}" StrokeThickness="1.6"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="14" Height="14"
                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0" IsHitTestVisible="False"/>
                     <TextBlock Name="AppSearchPlaceholder" Text="{DynamicResource Text_cp_apps_search_placeholder}"
-                               FontSize="15" Foreground="#596474" VerticalAlignment="Center" Margin="32,0,30,0" IsHitTestVisible="False"/>
+                               FontSize="15" Foreground="{StaticResource DescriptionTextBrush}" VerticalAlignment="Center" Margin="32,0,30,0" IsHitTestVisible="False"/>
                     <Button Name="BtnClearAppSearch" Content="&#x2715;" MinWidth="48" ToolTip="{DynamicResource Text_cp_apps_search_clear}"
                             AutomationProperties.Name="{DynamicResource Text_cp_apps_search_clear}"
                             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" Padding="6,2"
-                            FontSize="11" BorderThickness="0" Background="Transparent" Foreground="#596474" Visibility="Collapsed"/>
+                            FontSize="11" BorderThickness="0" Background="Transparent" Foreground="{StaticResource DescriptionTextBrush}" Visibility="Collapsed"/>
                 </Grid>
 
                 <TextBlock Name="AppSearchNoMatches" AutomationProperties.LiveSetting="Polite" Grid.Row="2" Text="{DynamicResource Text_cp_apps_search_no_matches}"
-                           TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Foreground="#596474" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
+                           TextWrapping="Wrap" TextAlignment="Center" FontSize="14" Foreground="{StaticResource DescriptionTextBrush}" HorizontalAlignment="Center" Margin="0,24,0,0" Visibility="Collapsed"/>
                     <ItemsControl Name="AppsList" Grid.Row="2"
                                   ScrollViewer.CanContentScroll="True"
                                   VirtualizingPanel.IsVirtualizing="True"
@@ -967,7 +967,7 @@
                                             <TextBlock Text="{Binding Package}" ToolTip="{Binding Package}" FontSize="12" Foreground="#647386"
                                                        TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
                                             <TextBlock Text="{Binding ProxyText}" Visibility="{Binding ProxyVisibility}"
-                                                       ToolTip="{Binding ProxyText}" FontSize="12" Foreground="#415F91"
+                                                       ToolTip="{Binding ProxyText}" FontSize="12" Foreground="{StaticResource PrimaryBrush}"
                                                        TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                         </StackPanel>
                                         <Path Grid.Column="2" Data="M8,4 L15,12 L8,20"
@@ -988,15 +988,15 @@
         <!-- Status & Progress Footer -->
         <Border Name="AndroidFooterCard" Grid.Row="4" Margin="0,12,0,0">
             <StackPanel>
-            <Border Background="#EDF1FA" BorderBrush="#E0E2EC" BorderThickness="1" CornerRadius="24" Padding="14,10" Margin="0,0,0,12">
+            <Border Background="#EDF1FA" BorderBrush="{StaticResource SurfaceVariantBrush}" BorderThickness="1" CornerRadius="24" Padding="14,10" Margin="0,0,0,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource Text_cp_sponsor_title}" FontSize="13" FontWeight="SemiBold" Foreground="#191C20" TextWrapping="Wrap"/>
-                        <TextBlock Text="{DynamicResource Text_cp_sponsor_description}" FontSize="12" Foreground="#44474E" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="{DynamicResource Text_cp_sponsor_title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{DynamicResource Text_cp_sponsor_description}" FontSize="12" Foreground="{StaticResource OnSurfaceVariantBrush}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                     <Button Name="BtnSponsor" Grid.Column="1" Content="{DynamicResource Text_cp_btn_sponsor}" FontSize="13" Foreground="#C11574" BorderBrush="#FCCEEE" VerticalAlignment="Center"/>
                 </Grid>
@@ -1007,9 +1007,9 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="#44474E" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock Name="StatusMessage" Grid.Column="0" Text="{DynamicResource Text_cp_status_ready}" FontSize="13" Foreground="{StaticResource OnSurfaceVariantBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <ProgressBar Name="ActivityBar" Grid.Column="1" Width="140" Height="6" IsIndeterminate="False" Visibility="Hidden" VerticalAlignment="Center"/>
-                <Button Name="BtnOpenLogs" Grid.Column="2" Content="{DynamicResource Text_cp_btn_open_logs}" Padding="8,3" FontSize="13" BorderThickness="0" Foreground="#284777" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <Button Name="BtnOpenLogs" Grid.Column="2" Content="{DynamicResource Text_cp_btn_open_logs}" Padding="8,3" FontSize="13" BorderThickness="0" Foreground="{StaticResource OnPrimaryContainerBrush}" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </Grid>
             </StackPanel>
         </Border>
@@ -1019,7 +1019,7 @@
         </Grid>
         <!-- Preserve the previously designed App Info content inside Settings. -->
         <ContentControl Name="AndroidInlineAppInfo" Grid.Row="1" Visibility="Collapsed"
-                        Background="#F8F8FF" HorizontalContentAlignment="Stretch"
+                        Background="{StaticResource AppInfoSurfaceBrush}" HorizontalContentAlignment="Stretch"
                         VerticalContentAlignment="Stretch"/>
         <Grid Name="AndroidRecentAppsPage" Grid.Row="1" Visibility="Collapsed"
               Background="#F6F5FC" Margin="18,16,18,0">
@@ -1054,10 +1054,10 @@
                                         </Button>
                                         <Button Name="AndroidRecentClose" Grid.Column="1"
                                                 Tag="{Binding}" Width="48" Height="48" MinHeight="48"
-                                                Background="#F8F8FF" BorderThickness="0" Padding="8"
+                                                Background="{StaticResource AppInfoSurfaceBrush}" BorderThickness="0" Padding="8"
                                                 HorizontalAlignment="Right" VerticalAlignment="Top"
                                                 ToolTip="{DynamicResource Text_android_close_window}" AutomationProperties.Name="{DynamicResource Text_android_close_window}">
-                                            <Path Data="M3,3 L13,13 M13,3 L3,13" Stroke="#3B526F"
+                                            <Path Data="M3,3 L13,13 M13,3 L3,13" Stroke="{StaticResource NavigationGlyphBrush}"
                                                   StrokeThickness="1.8" StrokeStartLineCap="Round"
                                                   Width="16" Height="16" Stretch="Uniform"/>
                                         </Button>
@@ -1073,7 +1073,7 @@
                            VerticalAlignment="Center" Margin="24" Visibility="Collapsed"/>
             </Grid>
         </Grid>
-        <Border Grid.Row="2" Background="#F8F8FF" BorderBrush="#E0E5F0" BorderThickness="0,1,0,0">
+        <Border Grid.Row="2" Background="{StaticResource AppInfoSurfaceBrush}" BorderBrush="#E0E5F0" BorderThickness="0,1,0,0">
             <Grid FlowDirection="LeftToRight" Margin="44,3">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -1084,20 +1084,20 @@
                         BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_back}"
                         AutomationProperties.Name="{DynamicResource Text_android_back}">
-                    <Path Data="M16,2 L4,10 L16,18 Z" Name="AndroidNavBackGlyph" RenderTransformOrigin="0.5,0.5" Fill="#3B526F"
+                    <Path Data="M16,2 L4,10 L16,18 Z" Name="AndroidNavBackGlyph" RenderTransformOrigin="0.5,0.5" Fill="{StaticResource NavigationGlyphBrush}"
                           Width="18" Height="18" Stretch="Uniform"/>
                 </Button>
                 <Button Name="AndroidGestureHome" Style="{StaticResource AndroidNavigationButton}" Grid.Column="1" Background="Transparent"
                         BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_home}"
                         AutomationProperties.Name="{DynamicResource Text_android_home}">
-                    <Ellipse Width="17" Height="17" Fill="#3B526F"/>
+                    <Ellipse Width="17" Height="17" Fill="{StaticResource NavigationGlyphBrush}"/>
                 </Button>
                 <Button Name="AndroidNavRecents" Style="{StaticResource AndroidNavigationButton}" Grid.Column="2" Background="Transparent"
                         BorderThickness="0" Padding="6" MinHeight="48"
                         ToolTip="{DynamicResource Text_android_recents}"
                         AutomationProperties.Name="{DynamicResource Text_android_recents}">
-                    <Path Data="M2,2 L18,2 L18,18 L2,18 Z" Fill="#3B526F"
+                    <Path Data="M2,2 L18,2 L18,18 L2,18 Z" Fill="{StaticResource NavigationGlyphBrush}"
                           StrokeThickness="0" Width="17" Height="17" Stretch="Uniform"/>
                 </Button>
             </Grid>

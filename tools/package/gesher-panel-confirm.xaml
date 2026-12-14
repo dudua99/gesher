@@ -18,7 +18,7 @@
             <Style TargetType="Button" BasedOn="{StaticResource DialogButton}"/>
         </ResourceDictionary>
     </Window.Resources>
-    <Border Padding="30" Background="#F7F8FF" CornerRadius="30" Margin="14"
+    <Border Padding="30" Background="{StaticResource SurfaceBrush}" CornerRadius="30" Margin="14"
             BorderBrush="#E4E7F0" BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="#273246" BlurRadius="26" ShadowDepth="7" Opacity="0.24"/>
@@ -41,23 +41,23 @@
                     <Image Name="AppIconImage" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
                 </Border>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Name="DialogTitle" FontSize="24" FontWeight="SemiBold" Foreground="#191C20"/>
-                    <TextBlock Name="DialogSubTitle" FontSize="13" Foreground="#596474" Margin="0,2,0,0" Visibility="Collapsed"/>
+                    <TextBlock Name="DialogTitle" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceBrush}"/>
+                    <TextBlock Name="DialogSubTitle" FontSize="13" Foreground="{StaticResource DescriptionTextBrush}" Margin="0,2,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </Grid>
 
             <ScrollViewer Grid.Row="1" MaxHeight="430" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
                 <StackPanel>
-                <TextBlock Name="DialogMessage" FontSize="15" FontWeight="Normal" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBlock Name="DialogDetail" FontSize="13" Foreground="#596474" TextWrapping="Wrap" Visibility="Collapsed"/>
+                <TextBlock Name="DialogMessage" FontSize="15" FontWeight="Normal" Foreground="{StaticResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock Name="DialogDetail" FontSize="13" Foreground="{StaticResource DescriptionTextBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
                 <StackPanel Name="SwitchPanel" Margin="0,12,0,0" Visibility="Collapsed">
-                    <TextBlock Name="SwitchTitle" FontSize="12" FontWeight="SemiBold" Foreground="#44474E" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                    <TextBlock Name="SwitchStatus" FontSize="12" Foreground="#596474" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <TextBlock Name="SwitchTitle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                    <TextBlock Name="SwitchStatus" FontSize="12" Foreground="{StaticResource DescriptionTextBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
                     <StackPanel Name="SwitchList"/>
-                    <TextBlock Name="SwitchError" FontSize="12" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                    <TextBlock Name="SwitchError" FontSize="12" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                 </StackPanel>
                 <Button Name="BtnRevokeAdmin" HorizontalAlignment="Left" Margin="0,12,0,0" Visibility="Collapsed"/>
-                <TextBlock Name="AdminStatus" FontSize="13" Foreground="#BA1A1A" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                <TextBlock Name="AdminStatus" FontSize="13" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
                 </StackPanel>
             </ScrollViewer>
 

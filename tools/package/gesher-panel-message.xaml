@@ -18,7 +18,7 @@
             <Style TargetType="Button" BasedOn="{StaticResource DialogButton}"/>
         </ResourceDictionary>
     </Window.Resources>
-    <Border Padding="30" Background="#F7F8FF" CornerRadius="30" Margin="14"
+    <Border Padding="30" Background="{StaticResource SurfaceBrush}" CornerRadius="30" Margin="14"
             BorderBrush="#E4E7F0" BorderThickness="1">
         <Border.Effect>
             <DropShadowEffect Color="#273246" BlurRadius="26" ShadowDepth="7" Opacity="0.24"/>
@@ -39,7 +39,7 @@
                     <TextBlock Text="{DynamicResource PanelMessageSymbol}" FontWeight="Bold" FontSize="18" Foreground="{DynamicResource PanelBadgeForeground}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <ScrollViewer Name="DialogMessageScroll" Grid.Column="2" MaxHeight="480" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
-                    <TextBlock Name="DialogMessage" FontSize="15" Foreground="#44474E" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Name="DialogMessage" FontSize="15" Foreground="{StaticResource OnSurfaceVariantBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </ScrollViewer>
             </Grid>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">

@@ -14,7 +14,7 @@
             <Style TargetType="Button" BasedOn="{StaticResource AppInfoButton}"/>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Background="#F8F8FF">
+    <Grid Background="{StaticResource AppInfoSurfaceBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -68,7 +68,7 @@
                     </Grid>
                 </Border>
                 <TextBlock Text="{DynamicResource Text_android_app_storage}" FontSize="14"
-                           Foreground="#415F91" FontWeight="SemiBold" Margin="12,0,0,9"/>
+                           Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,0,0,9"/>
                 <Border Background="#EDF1F8" Padding="15,16" CornerRadius="24">
                     <StackPanel>
                         <Grid Margin="0,0,0,12">
@@ -95,7 +95,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Text="{DynamicResource Text_android_app_permissions}" FontSize="14"
-                           Foreground="#415F91" FontWeight="SemiBold" Margin="12,22,0,9"/>
+                           Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,22,0,9"/>
                 <Border Background="#EDF1F8" Padding="5" CornerRadius="24">
                     <StackPanel>
                         <Button Name="AppInfoPermissions"
@@ -108,7 +108,7 @@
                     </StackPanel>
                 </Border>
                 <TextBlock Text="{DynamicResource Text_android_app_settings}" FontSize="13"
-                           Foreground="#415F91" FontWeight="SemiBold" Margin="12,22,0,10"/>
+                           Foreground="{StaticResource PrimaryBrush}" FontWeight="SemiBold" Margin="12,22,0,10"/>
                 <Border Background="#EDF1F8" Padding="17,12" CornerRadius="24">
                     <CheckBox Name="AppInfoSeparateWindows" MinHeight="50"
                               Content="{DynamicResource Text_cp_separate_windows}"
@@ -121,7 +121,7 @@
                            FontSize="12" Margin="12,15,12,0"/>
             </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="2" Background="#F8F8FF">
+        <Border Grid.Row="2" Background="{StaticResource AppInfoSurfaceBrush}">
             <Border Width="104" Height="5" Background="#51596A"
                     CornerRadius="3" VerticalAlignment="Center" HorizontalAlignment="Center"/>
         </Border>
