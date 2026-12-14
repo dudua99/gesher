@@ -154,6 +154,8 @@ final class ContactsProvider extends ContentProvider {
     private static final int CALLABLES_ID = 107;
     private static final int CALLABLES_FILTER = 108;
     private static final int PROVIDER_STATUS = 109;
+    private static final int CONTACTABLES = 110;
+    private static final int CONTACTABLES_FILTER = 111;
     private static final Executor sProfilePhotoWriters = new ThreadPoolExecutor(
             0, 2, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), task -> {
                 Thread worker = new Thread(task, "ContactsProfilePhoto");
@@ -242,6 +244,9 @@ final class ContactsProvider extends ContentProvider {
         sUriMatcher.addURI(auth, "data/callables/#", CALLABLES_ID);
         sUriMatcher.addURI(auth, "data/callables/filter", CALLABLES_FILTER);
         sUriMatcher.addURI(auth, "data/callables/filter/*", CALLABLES_FILTER);
+        sUriMatcher.addURI(auth, "data/contactables", CONTACTABLES);
+        sUriMatcher.addURI(auth, "data/contactables/filter", CONTACTABLES_FILTER);
+        sUriMatcher.addURI(auth, "data/contactables/filter/*", CONTACTABLES_FILTER);
         sUriMatcher.addURI(auth, "data/emails", EMAILS);
         sUriMatcher.addURI(auth, "data/emails/#", EMAILS_ID);
         sUriMatcher.addURI(auth, "data/emails/filter", EMAILS_FILTER_EMPTY);
@@ -1394,16 +1399,7 @@ final class ContactsProvider extends ContentProvider {
                         ArrayList<String> matches = new ArrayList<>();
                         String prefix = callablePrefix(filter);
                         if (uri.getBooleanQueryParameter("search_display_name", true)) {
-                            matches.add("(display_name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')");
-                            whereArgs.add(prefix);
-                            whereArgs.add("% " + prefix);
-                            matches.add("EXISTS (SELECT 1 FROM view_data AS name_data"
-                                    + " WHERE name_data.contact_id = view_data.contact_id"
-                                    + " AND name_data.mimetype IN (?, ?, ?)"
-                                    + " AND (name_data.data1 LIKE ? ESCAPE '\\'"
-                                    + " OR name_data.data1 LIKE ? ESCAPE '\\'))");
-                            Collections.addAll(whereArgs, MIME_STRUCTURED_NAME, MIME_NICKNAME,
-                                    MIME_ORGANIZATION, prefix, "% " + prefix);
+                            matches.add(displayNameMatch(prefix, whereArgs));
                         }
                         if (uri.getBooleanQueryParameter("search_phone_number", true)) {
                             String number = PhoneNumberUtils.normalizeNumber(filter);
@@ -1423,6 +1419,12 @@ final class ContactsProvider extends ContentProvider {
                         qb.appendWhereStandalone(matches.isEmpty() ? "0" : String.join(" OR ", matches));
                     }
                 }
+                break;
+            case CONTACTABLES:
+            case CONTACTABLES_FILTER:
+                qb.setTables("view_data");
+                qb.setProjectionMap(sDataProjectionMap);
+                restrictToContactables(qb, uri, whereArgs);
                 break;
             case PHONE_LOOKUP: {
                 qb.setTables("view_phone_lookup");
@@ -2953,6 +2955,79 @@ final class ContactsProvider extends ContentProvider {
             offset += Character.charCount(character);
         }
         return false;
+    }
+
+    /**
+     * Mirrors ContactsProvider2's CONTACTABLES: the phone and email rows of every
+     * contact whose email address, phone number or name starts with the filter.
+     */
+    private void restrictToContactables(SQLiteQueryBuilder qb, Uri uri, List<String> whereArgs) {
+        int segments = uri.getPathSegments().size();
+        String filter = segments > 3 ? uri.getLastPathSegment() : null;
+        if (segments > 2 && (filter == null || filter.isEmpty())) {
+            qb.appendWhereStandalone("0");
+            return;
+        }
+        if (uri.getBooleanQueryParameter(ContactsContract.CommonDataKinds.Contactables.VISIBLE_CONTACTS_ONLY, false)) {
+            qb.appendWhereStandalone("in_default_directory = 1");
+        }
+        qb.appendWhereStandalone("mimetype IN (?, ?)");
+        Collections.addAll(whereArgs, MIME_PHONE, MIME_EMAIL);
+        if (filter == null) return;
+
+        String prefix = callablePrefix(filter);
+        ArrayList<String> matches = new ArrayList<>();
+        matches.add("contact_id IN (SELECT contact_id FROM view_data AS email_data"
+                + " WHERE email_data.mimetype = ? AND email_data.data1 LIKE ? ESCAPE '\\')");
+        Collections.addAll(whereArgs, MIME_EMAIL, prefix);
+        Set<Long> phoneContacts = contactsWithPhoneStartingWith(filter);
+        if (!phoneContacts.isEmpty()) {
+            matches.add("contact_id IN (" + joinIds(phoneContacts) + ")");
+        }
+        matches.add(displayNameMatch(prefix, whereArgs));
+        qb.appendWhereStandalone(String.join(" OR ", matches));
+    }
+
+    /** Contacts with a phone number whose normalized form starts with the normalized filter. */
+    private Set<Long> contactsWithPhoneStartingWith(String filter) {
+        String number = PhoneNumberUtils.normalizeNumber(filter);
+        Set<Long> contacts = new HashSet<>();
+        if (number.isEmpty()) return contacts;
+        synchronized (mDbLock) {
+            try (Cursor c = openDatabase().rawQuery(
+                    "SELECT contact_id, data1 FROM view_data WHERE mimetype = ? AND contact_id IS NOT NULL",
+                    new String[] {MIME_PHONE})) {
+                while (c.moveToNext()) {
+                    String stored = c.getString(1);
+                    if (stored != null && PhoneNumberUtils.normalizeNumber(stored).startsWith(number)) {
+                        contacts.add(c.getLong(0));
+                    }
+                }
+            }
+        }
+        return contacts;
+    }
+
+    private static String joinIds(Collection<Long> ids) {
+        StringBuilder sb = new StringBuilder();
+        for (long id : ids) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        return sb.toString();
+    }
+
+    /** Matches a row whose contact's display name or alternate name starts, or has a word starting, with the prefix. */
+    private static String displayNameMatch(String prefix, List<String> whereArgs) {
+        whereArgs.add(prefix);
+        whereArgs.add("% " + prefix);
+        Collections.addAll(whereArgs, MIME_STRUCTURED_NAME, MIME_NICKNAME, MIME_ORGANIZATION,
+                prefix, "% " + prefix);
+        return "(display_name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')"
+                + " OR EXISTS (SELECT 1 FROM view_data AS name_data"
+                + " WHERE name_data.contact_id = view_data.contact_id"
+                + " AND name_data.mimetype IN (?, ?, ?)"
+                + " AND (name_data.data1 LIKE ? ESCAPE '\\' OR name_data.data1 LIKE ? ESCAPE '\\'))";
     }
 
     private static String callablePrefix(String value) {
