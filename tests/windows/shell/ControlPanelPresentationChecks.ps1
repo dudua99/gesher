@@ -6,7 +6,7 @@ $package = [IO.Path]::GetFullPath($PackageDirectory)
 . (Join-Path $package 'gesher-ui.ps1')
 . (Join-Path $package 'gesher-panel-view.ps1')
 $manifest = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../../tools/package/gesher.iss'))
-foreach ($file in 'gesher-panel-view.ps1','gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml') {
+foreach ($file in 'gesher-panel-view.ps1','gesher-panel-dashboard.xaml','gesher-panel-confirm.xaml','gesher-panel-message.xaml','gesher-panel-appinfo.xaml') {
     if (-not (Test-Path -LiteralPath (Join-Path $package $file))) { throw "Missing resource: $file" }
     if (-not $manifest.Contains(('Source: "{0}"; DestDir: "{{app}}"; Flags: ignoreversion' -f $file))) { throw "Unpackaged resource: $file" }
 }
@@ -34,15 +34,14 @@ foreach ($language in 'en','he') {
             if (-not $row) { throw 'Item template failed' }
             # The detached template needs the same resources it inherits in the dashboard.
             $row.Resources = $view.Resources
-            $rowGrid = $row.Child
-            $proxyButton = @($rowGrid.Children[2].Children | Where-Object {
-                $_ -is [System.Windows.Controls.Button] -and $_.Content -ceq (Get-GesherText 'cp_btn_proxy')
-            })
-            if ($proxyButton.Count -ne 1 -or
-                $proxyButton[0].GetBindingExpression([System.Windows.FrameworkElement]::TagProperty).ParentBinding.Path.Path -ne 'Package') {
-                throw 'Per-app proxy button missing its package binding'
+            # A row opens the app's App Info, where its proxy, launch and uninstall actions are.
+            if ($row -isnot [System.Windows.Controls.Button] -or $row.Name -ne 'AndroidAppInfoRow' -or
+                $row.GetBindingExpression([System.Windows.FrameworkElement]::TagProperty).ParentBinding.Path.Path -ne 'Package') {
+                throw 'App row lost its App Info package binding'
             }
-            $proxyText = @($rowGrid.Children[1].Children | Where-Object {
+            $rowTexts = @($row.Content.Children | Where-Object { $_ -is [System.Windows.Controls.StackPanel] } |
+                ForEach-Object { $_.Children })
+            $proxyText = @($rowTexts | Where-Object {
                 $_.GetBindingExpression([System.Windows.Controls.TextBlock]::TextProperty).ParentBinding.Path.Path -eq 'ProxyText'
             })
             if ($proxyText.Count -ne 1 -or
@@ -52,6 +51,14 @@ foreach ($language in 'en','he') {
             $literal = "{literal} & <text>`t`nHebrew"
             $view.Resources['Text_cp_title'] = $literal
             if ($view.Title -cne $literal) { throw 'Resource was interpreted as markup' }
+            $appInfo = New-PanelView 'appinfo' @{
+                PanelFlowDirection = [System.Windows.FlowDirection]$(if ($language -eq 'he') { 'RightToLeft' } else { 'LeftToRight' })
+            }
+            $proxyButton = $appInfo.FindName('AppInfoProxy')
+            if (-not $proxyButton -or $proxyButton.Content -cne (Get-GesherText 'android_app_network')) {
+                throw 'Per-app proxy action missing from App Info or not localized'
+            }
+            $appInfo.Close()
         } elseif ($name -eq 'confirm') {
             $view.Resources['PanelConfirmStyle'] = $view.Resources['DangerActionButton']
             if ($view.FindName('BtnConfirm').Style -ne $view.Resources['DangerActionButton']) { throw 'Confirm style missing' }
