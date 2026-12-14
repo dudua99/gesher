@@ -233,7 +233,7 @@ Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp(
     JNIEnv* env, jclass, jstring app_id, jstring tag, jstring group,
     jstring app_label, jstring title, jstring body, jstring icon_path,
     jstring launch_arguments, jobjectArray labels, jobjectArray arguments,
-    jboolean high_priority) {
+    jboolean high_priority, jboolean update_only) {
   gesher::windows::HeadsUpRequest req;
   req.app_id = HeadsUpJString(env, app_id);
   req.tag = HeadsUpJString(env, tag);
@@ -244,6 +244,7 @@ Java_com_gesher_server_WindowsHost_nativeShowAndroidHeadsUp(
   req.icon_path = HeadsUpJString(env, icon_path);
   req.launch_arguments = HeadsUpJString(env, launch_arguments);
   req.high_priority = high_priority == JNI_TRUE;
+  req.update_only = update_only == JNI_TRUE;
   if (labels && arguments) {
     const jsize count = std::min<jsize>(2,
         std::min(env->GetArrayLength(labels), env->GetArrayLength(arguments)));
