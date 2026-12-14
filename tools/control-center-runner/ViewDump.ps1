@@ -167,10 +167,26 @@ function Save-Screen($view, [string] $language, [string] $screen) {
     $content = $view.Content
     Write-VisibleTree $content 0 $content
     if (-not $ShotsDirectory) { return }
-    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new(
-        [int][Math]::Ceiling($content.ActualWidth * 2), [int][Math]::Ceiling($content.ActualHeight * 2),
-        192, 192, [Windows.Media.PixelFormats]::Pbgra32)
-    $bitmap.Render($content)
+    $width = [int][Math]::Ceiling($content.ActualWidth * 2)
+    $height = [int][Math]::Ceiling($content.ActualHeight * 2)
+    $bitmap = [Windows.Media.Imaging.RenderTargetBitmap]::new($width, $height, 192, 192,
+        [Windows.Media.PixelFormats]::Pbgra32)
+    # A RightToLeft window draws its content mirrored and lets the window's own transform turn it
+    # back. Rendering the content alone skips that transform (Hebrew came out as mirror writing),
+    # so a RightToLeft screen is drawn through a brush that applies the same mirror.
+    if ($content.FlowDirection -eq [Windows.FlowDirection]::RightToLeft) {
+        $logicalWidth = $content.ActualWidth
+        $visual = [Windows.Media.DrawingVisual]::new()
+        $drawing = $visual.RenderOpen()
+        $drawing.PushTransform([Windows.Media.MatrixTransform]::new(-1, 0, 0, 1, $logicalWidth, 0))
+        $brush = [Windows.Media.VisualBrush]::new([Windows.Media.Visual] $content)
+        $brush.Stretch = 'None'; $brush.AlignmentX = 'Left'; $brush.AlignmentY = 'Top'
+        $drawing.DrawRectangle($brush, $null, [Windows.Rect]::new(0, 0, $logicalWidth, $content.ActualHeight))
+        $drawing.Pop(); $drawing.Close()
+        $bitmap.Render($visual)
+    } else {
+        $bitmap.Render($content)
+    }
     $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
     $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bitmap))
     $stream = [IO.File]::Create((Join-Path $ShotsDirectory "$language-$screen.png"))
