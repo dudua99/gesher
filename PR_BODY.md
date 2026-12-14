@@ -1,17 +1,20 @@
 # Control Center: fixes and architecture on top of #781 (RFC #713)
 
-**Stacked on #781. Please review only the commits after `ddc7d60d`.**
+**Stacked on #781 (head `f383af85`). Please review only the commits not in #781:
+`git log f383af85..2eecbd02`.**
 
 ## Credits
 
-The design, the Android-style Control Center and everything up to `ddc7d60d` are
+The design, the Android-style Control Center and everything in #781 (now `f383af85`) are
 by **shishko** (#781, <https://github.com/shishkoM/gesher>, branch
 `feat/android-control-center-default-upstream`), unchanged and with his
 authorship. The project owner chose this design; this branch changes no
 design and adds no feature. It adds merges with current `main`, the fixes
 step 1 found (each a test commit, then the fix), an architecture
-reorganization with no behavior change, and a place in App Info for the app
-isolation action `main` added (#644) to the old app row.
+reorganization with no behavior change, and the merge of #781's update to
+Gesher 0.4.0 (`f383af85`) into that reorganization. #781 now places #644's
+app isolation in App Info and shows each app's proxy itself, so this branch
+keeps his version of both.
 
 ## Contract
 
@@ -35,9 +38,10 @@ behaviors the Control Center exposes keep their contracts and their code paths
 
 - Before (#781 head): shishko's Control Center. An app with its own proxy looks
   like every other app in Settings > Apps > See all apps.
-- After: the same Control Center, pixel for pixel in the view dump, except that
-  the app list shows an app's own proxy again under its package name (the panel
-  computed it but #781's row template no longer bound it). Every upstream
+- After: the same Control Center, pixel for pixel in the view dump: since
+  `f383af85` the dump of this branch equals #781's own (`9dc24e0008d894a9`),
+  including his proxy line in the app list and his Isolation button in App Info.
+  Every upstream
   Control Center feature is reachable: #667 updates (Settings > System update),
   #674 battery optimization (App Info > Permissions), #698 support (the Settings
   header button and the About card), #719 storage (Settings > Storage), and
@@ -62,6 +66,20 @@ each change to the old panel script went to the module that owns that code
 `gesher-panel-private-desktop.ps1`. #644's row Isolation button has no place in
 #781's Android rows, so `32485e3f` (test) and `a64b2368` (fix) put it in App
 Info.
+`4099c992` merges #781's new head `f383af85` (which already contains `main` at
+`c4c35a6`) the same way. That head now does the two things `914a1bb7` and
+`a64b2368` had done, so the merge keeps shishko's copies and drops ours.
+
+### Step 1 again, on #781's new head `f383af85`
+
+| Check | Found | Commits |
+| --- | --- | --- |
+| UI texts in the source catalog | **Broken again.** 6 new and 7 changed texts are only in `ui-messages.json`. `generate.py --check` and `tools/test_control_center_ui.py` fail. | `8da312d3` fix (the existing static check is the test) |
+| Upstream Control Center checks | **Broken.** `Issue32And33Contracts.ps1` fails on his dialog work-area sizing ("The property 'MaxHeight' cannot be found"). Launch and Update still target the old layout on his branch; `2ee0eded` already adapts them here. | `2eecbd02` (test-only: models the sizes) |
+| Per-app proxy status | OK on his head (his own proxy line). | ours dropped in `4099c992` |
+| #644 isolation reachable | OK on his head (App Info `AppInfoIsolation`, private runtime only). | ours dropped in `4099c992` |
+| Setup installs every file | OK: `gesher.iss` installs `gesher-diagnostics.ps1` (#823) and every module and page. `tools/test_control_center_ui.py` checks this. | `4099c992` |
+| Upstream features #667, #674, #698, #719, #823 diagnostics | OK, all reachable (Export diagnostics in About and on error dialogs). | `4099c992` |
 
 ## Architecture (no behavior change)
 
@@ -85,6 +103,39 @@ Info.
   page and module), wired in `ci.yml` and `tools/ci/preflight_plan.py`.
 
 ## Validation
+
+### After following #781's new head `f383af85` (#817, round 2)
+
+Fork run <https://github.com/dudua99/gesher/actions/runs/49332314192>
+(windows-2022, branch `ci/control-center-781-runner`, runner commit `139ba3ab`).
+The reference is the same merges and commits made on `914a1bb7`'s line before
+the restructuring: branch `ref/control-center-781-main` (`e84763df` merge,
+`befe3611` catalog fix, `aea2d8da` check fix).
+
+    VIEWS IDENTICAL e84763df -> 4099c992 (2576 lines, sha256 9dc24e0008d894a9)
+    VIEWS IDENTICAL befe3611 -> 8da312d3 (2576 lines, sha256 9dc24e0008d894a9)
+    VIEWS IDENTICAL aea2d8da -> 2eecbd02 (2576 lines, sha256 9dc24e0008d894a9)
+    AST e84763df -> 4099c992: AST DIFFERS: changed function Show-ModernConfirmDialog
+    AST befe3611 -> 8da312d3: AST DIFFERS: changed function Show-ModernConfirmDialog
+    AST aea2d8da -> 2eecbd02: AST DIFFERS: changed function Show-ModernConfirmDialog
+
+That AST difference is the intended style-key rename of `758cc90b`; nothing else differs.
+#781's head `f383af85` gives the same dump (`9dc24e0008d894a9`).
+
+| Commit | What | Checks | Failed |
+| --- | --- | --- | --- |
+| `f383af85` | #781 head | 29/32 | Launch, Update (old layout), Issue32And33 (dialog sizing) |
+| `4099c992` | merge #781 head | 31/32 | Issue32And33 |
+| `8da312d3` | catalog fix | 31/32 | Issue32And33 |
+| `2eecbd02` | head | **32/32** | - |
+
+The reference commits give the same results.
+
+Linux, local (head `2eecbd02`): `tools/test_control_center_ui.py` PASS (992
+checks, 239 text keys); `tools/i18n/generate.py --check` and
+`tools/i18n/check.py --check` PASS; `tools/ci/test_preflight_plan.py` 7 tests
+OK; `tests/windows/shell/android_material_contrast.py` 104 checked, 0 failures
+(104 on #781's head as well).
 
 ### After merging `main` at `9783e4d` (#817)
 
@@ -217,9 +268,12 @@ checked").
 - #644's private-runtime paths (`gesher-app.exe` present: desktop-state sync,
   public-shell apps, private settings commands, the isolation menu and its
   action) run only as the upstream checks exercise them; not with a real
-  installed private runtime. The App Info Isolation action was checked to
-  appear and route its package to #644's menu, not to change an app's
-  isolation.
+  installed private runtime. #781's App Info Isolation button was checked
+  (by his checks) to appear only with the private runtime and to route its
+  package to #644's menu. No check confirmed that it changes an app's isolation.
+- #781's protected-profile paths (notification settings, `Get-AndroidRuntimePath`
+  under `Gesher Raw USB Broker`, local cache hidden) and `main`'s diagnostics
+  helper (#823, UAC, ZIP export) were only checked by the checks listed above.
 - The fork runner starts each `ci.yml` line in its own PowerShell process;
   `ci.yml` runs them in one step.
 - Screenshots (SCREENSHOTS.md, draft release `control-center-781-shots`) were

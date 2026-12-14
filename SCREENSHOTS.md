@@ -11,8 +11,8 @@ confirmation dialogs 480 wide and the message dialog 460 wide.
 Where to get them:
 
 - Draft release **`control-center-781-shots`** in `dudua99/gesher` (40 PNG files),
-  replaced by run <https://github.com/dudua99/gesher/actions/runs/49282502058>
-  from commit `a64b2368` (the branch head after merging `main` at `9783e4d`).
+  replaced by run <https://github.com/dudua99/gesher/actions/runs/49332314192>
+  from commit `2eecbd02` (the branch head after following #781's `f383af85`).
 - The workflow artifact `control-center-runner-<runner commit>` of the run named
   above (folder `shots/`); artifacts expire after 90 days.
 
@@ -21,7 +21,7 @@ branch; please review them before the PR.
 
 What the renders show: no Android runtime runs on the runner, so status texts
 are their defaults (device stopped, store not installed), the status bar shows
-no battery or network state, the clock reads 09:41 and the date 14 December,
+no battery or network state, the clock reads 09:41 (set by the dump script) and the date 14 December,
 app icons are empty and the app lists hold three fixture apps (Notes, Maps with
 its own proxy 127.0.0.1:8080, and Background service without a launcher
 activity). Recent apps is shown in its empty state.
@@ -44,7 +44,7 @@ activity). Recent apps is shown in its empty state.
 | `about` | Settings > About: support card, status line, Open logs (#698) | `en-about.png` | `he-about.png` |
 | `recents` | Recent apps (empty state) | `en-recents.png` | `he-recents.png` |
 | `appinfo` | App Info window (fixture: Maps) | `en-appinfo.png` | `he-appinfo.png` |
-| `appinfo-private` | App Info as the installed private runtime shows it: Permissions ends with Isolation (#644; new in this layout) | `en-appinfo-private.png` | `he-appinfo-private.png` |
+| `appinfo-private` | App Info as the installed private runtime shows it (#781 `f383af85`): Permissions shows Isolation (#644) before Network, storage and cache are hidden | `en-appinfo-private.png` | `he-appinfo-private.png` |
 | `confirm` | Confirmation dialog, danger action (uninstall) | `en-confirm.png` | `he-confirm.png` |
 | `confirm-primary` | Confirmation dialog, primary action style | `en-confirm-primary.png` | `he-confirm-primary.png` |
 | `message` | Message dialog (an Open logs error) | `en-message.png` | `he-message.png` |
