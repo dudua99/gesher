@@ -1,243 +1,303 @@
 # #733 round 2: one shared abstract AF_UNIX namespace per Gesher environment
 
-Status: design for review, written before any code. Base: `feat/posix-abstract-unix` at
-`2d8e46a7f` (PR #862 head, including palmoni5's frozen-identity fix). It follows the
-maintainer's decision on #862 (15:40 UTC): *"keep one shared abstract namespace per Gesher
-environment, as on Android, with authorization and isolation enforced when connecting"*, and
-the four-point redesign in the 15:52 comment.
+Status: design, revision 2 (2026-12-15), written before the code it describes. Base:
+`feat/posix-abstract-unix` at `2d8e46a7f` (PR #862 head, with palmoni5's frozen-identity fix).
 
-**Three questions in section 7 need a maintainer decision before implementation.** The review
-says to authorize connections using "authenticated launch identity (and trusted SDK/policy data
-where the Android access rules require it)". The Android rule (section 2) does need the target
-SDK and the app's SELinux class. Neither broker identity record carries them today (section 3).
-This round therefore stops at this document, as the task allows. No code has been written yet.
+It follows the maintainer's decisions on #862:
+- 15:40 UTC: *"keep one shared abstract namespace per Gesher environment, as on Android, with
+  authorization and isolation enforced when connecting"*, and the four-point redesign at 15:52.
+- 20:14 UTC (answer to revision 1's Q1): *"a shared namespace must not turn into a UID-only
+  connection policy"*; the connection needs both the type-enforcement rule on the security
+  domain and the MLS level constraint, with domains and levels from `seapp_contexts`;
+  *"Broker-authenticated launch policy needs enough trusted identity information ... Guest
+  environment variables cannot supply this authority."*
+
+Revision 1's Q2 and Q3 were not answered. This revision takes the owner's direction for them
+(section 6) and lists both as Gesher choices in the PR.
+
+All Android sources are `android-16.0.0_r4`, read from the GitHub mirrors
+(`msft-mirror-aosp/platform.system.sepolicy`, `platform.external.selinux`,
+`platform.frameworks.base`). Line numbers refer to those files at that tag.
 
 ## 1. What an application observes on Android
 
-Linux (`torvalds/linux` v6.12, `net/unix/af_unix.c`) keeps abstract names per network
-namespace (`struct net *net = sock_net(sk);` in `unix_bind_abstract`). Every Android app is in
-the initial network namespace, so all apps share one table:
+Linux keeps abstract names per network namespace; every Android app is in the initial one, so
+all apps share one table (`net/unix/af_unix.c`, `unix_bind_abstract` / `unix_find_abstract` /
+`unix_stream_connect`, quoted in revision 1):
 
-- bind of a taken name: `if (__unix_find_socket_byname(net, addr->name, addr->len, new_hash)) goto out_spin;` ... `out_spin: ... err = -EADDRINUSE;`.
-  There is no security check on the name. **Collisions are global**: app B binding a name app A
-  holds gets EADDRINUSE, whether or not B could connect to it.
-- connect to an unbound name: `unix_find_abstract`: `if (!sk) return ERR_PTR(-ECONNREFUSED);`.
-- connect to a bound name: `unix_stream_connect` calls
-  `err = security_unix_stream_connect(sk, other, newsk); if (err) { ... goto out_unlock; }`.
-  SELinux (`security/selinux/hooks.c`, `selinux_socket_unix_stream_connect`):
-  `err = avc_has_perm(sksec_sock->sid, sksec_other->sid, SECCLASS_UNIX_STREAM_SOCKET, UNIX_STREAM_SOCKET__CONNECTTO, &ad);`.
-  A denial returns **EACCES** to the caller. The name stays bound and owned by the listener.
-- the name is freed when the last reference to the bound socket closes (unix(7): "Abstract
-  sockets automatically disappear when all open references to the socket are closed").
+- bind of a taken name: EADDRINUSE for every caller. No security check applies to the name,
+  so **collisions are global**.
+- connect to an unbound name: ECONNREFUSED.
+- connect to a bound name: `security_unix_stream_connect` → SELinux
+  `avc_has_perm(sksec_sock->sid, sksec_other->sid, SECCLASS_UNIX_STREAM_SOCKET, UNIX_STREAM_SOCKET__CONNECTTO, &ad)`.
+  A denial returns **EACCES**; the name stays bound.
+- the name is freed when the last reference to the bound socket closes (unix(7)).
 
-Defaults: `LocalSocketAddress(String name)` is `this(name,Namespace.ABSTRACT);`
-(`frameworks/base` `core/java/android/net/LocalSocketAddress.java`, `android-16.0.0_r4`).
+A listening socket carries the context of the process that created it, so `connectto` compares
+the connecting process's context with the listener creator's context.
 
-## 2. Who may connect to whom on Android (`system/sepolicy`, `android-16.0.0_r4`)
+## 2. The Android connect rule, both layers
 
-A socket carries its creator's context, so `connectto` compares the connecting process with the
-process that created the listener. Two rules must both allow it:
+### 2.1 Type enforcement (`private/domain.te`, `private/app.te`)
 
-- **Type enforcement.** `private/domain.te`:
-  `allow domain self:unix_stream_socket { create_stream_socket_perms connectto };`.
-  Apps get no other general `connectto` on apps. `private/app.te` allows already connected
-  sockets passed between apps, without `connectto`: "Already connected, unnamed sockets being
-  passed over some other IPC hence no sock_file or connectto permission ...
-  `allow appdomain appdomain:unix_stream_socket { getopt getattr read write shutdown };`".
-  So the two processes must be in the **same SELinux domain**.
-- **MLS.** `private/mls`: "Stream connect: Client must be equivalent to server unless one of
-  them is trusted." `mlsconstrain unix_stream_socket { connectto } (l1 eq l2 or t1 == mlstrustedsubject or t2 == mlstrustedsubject);`
-  So they must also have the **same level**.
-
-The domain and level come from `private/seapp_contexts`:
-
+`private/domain.te:30`:
 ```
-user=_app minTargetSdkVersion=34 domain=untrusted_app type=app_data_file levelFrom=all
-user=_app minTargetSdkVersion=32 domain=untrusted_app_32 type=app_data_file levelFrom=all
-user=_app minTargetSdkVersion=30 domain=untrusted_app_30 type=app_data_file levelFrom=all
-user=_app minTargetSdkVersion=29 domain=untrusted_app_29 type=app_data_file levelFrom=all
-user=_app minTargetSdkVersion=28 domain=untrusted_app_27 type=app_data_file levelFrom=all
-user=_app minTargetSdkVersion=26 domain=untrusted_app_27 type=app_data_file levelFrom=user
-user=_app domain=untrusted_app_25 type=app_data_file levelFrom=user
-user=_app isPrivApp=true domain=priv_app type=privapp_data_file levelFrom=user
-user=_app isPrivApp=true name=com.google.android.gms domain=gmscore_app type=privapp_data_file levelFrom=user
-user=_app seinfo=platform domain=platform_app type=app_data_file levelFrom=user
+allow domain self:unix_stream_socket { create_stream_socket_perms connectto };
+```
+Every other `connectto` allow in `private/` and `public/` (full grep of the tree, excluding
+`neverallow`) names a target Gesher never produces as a peer of these sockets: `adbd`, `su`
+(userdebug only), `runas_app`, `zygote`, `webview_zygote`, `app_zygote`, `lmkd`, `tombstoned`,
+`mdnsd`, `aconfigd`, `prng_seeder`, `uncrypt`, `snapuserd`, `traced`, `dumpstate`. For example
+`private/untrusted_app_all.te:100` `allow untrusted_app_all runas_app:unix_stream_socket connectto;`
+and `private/system_server.te:292` `allow system_server app_zygote:unix_stream_socket { read write connectto setopt };`.
+There is **no** allow between two different domains Gesher can produce (section 3), in either
+direction, including `system_server` → app and app → `system_server`.
+
+`private/app.te:431-435` covers only sockets already connected and passed between apps:
+```
+# Already connected, unnamed sockets being passed over some other IPC
+# hence no sock_file or connectto permission. ...
+allow appdomain appdomain:unix_stream_socket { getopt getattr read write shutdown };
 ```
 
-("levelFrom=all determines the level from both UID and user ID. levelFrom=user determines the
-level from the user ID.")
+**TE layer: connect is allowed only when both processes are in the same domain.**
 
-What this means for ordinary (untrusted) apps in one Android user:
+### 2.2 MLS (`private/mls`)
 
-| Listener | Connector | Android result |
+`private/mls:35-38`:
+```
+# Stream connect:  Client must be equivalent to server unless one of them
+# is trusted.
+mlsconstrain unix_stream_socket { connectto }
+	     (l1 eq l2 or t1 == mlstrustedsubject or t2 == mlstrustedsubject);
+```
+`mlstrustedsubject` holders among Gesher's domains: `private/system_server.te:7`
+`typeattribute system_server mlstrustedsubject;` and `private/shell.te:1`
+`typeattribute shell coredomain, mlstrustedsubject;`. No app domain Gesher produces holds it.
+The exemption only lifts the MLS layer; the TE layer still applies.
+
+**MLS layer: levels must be equal unless either side is `mlstrustedsubject`.**
+
+### 2.3 Domain and level (`private/seapp_contexts`, `libselinux/src/android/android_seapp.c`)
+
+The app entries Gesher can match (`private/seapp_contexts`):
+```
+182 user=_isolated domain=isolated_app levelFrom=user
+189 user=_app seinfo=platform domain=platform_app type=app_data_file levelFrom=user
+191 user=_app isPrivApp=true domain=priv_app type=privapp_data_file levelFrom=user
+201 user=_app isPrivApp=true name=com.google.android.gms domain=gmscore_app type=privapp_data_file levelFrom=user
+202 user=_app isPrivApp=true name=com.google.android.gms.* domain=gmscore_app type=privapp_data_file levelFrom=user
+203 user=_app isPrivApp=true name=com.google.android.gms:* domain=gmscore_app type=privapp_data_file levelFrom=user
+204 user=_app isPrivApp=true name=com.google.android.gsf domain=gmscore_app type=privapp_data_file levelFrom=user
+205 user=_app minTargetSdkVersion=34 domain=untrusted_app type=app_data_file levelFrom=all
+206 user=_app minTargetSdkVersion=32 domain=untrusted_app_32 type=app_data_file levelFrom=all
+207 user=_app minTargetSdkVersion=30 domain=untrusted_app_30 type=app_data_file levelFrom=all
+208 user=_app minTargetSdkVersion=29 domain=untrusted_app_29 type=app_data_file levelFrom=all
+209 user=_app minTargetSdkVersion=28 domain=untrusted_app_27 type=app_data_file levelFrom=all
+210 user=_app minTargetSdkVersion=26 domain=untrusted_app_27 type=app_data_file levelFrom=user
+211 user=_app domain=untrusted_app_25 type=app_data_file levelFrom=user
+```
+Precedence (lines 67-82): specified `seinfo=` before unspecified, then specified `name=` before
+unspecified, then specified `isPrivApp=` before unspecified, then higher `minTargetSdkVersion=`.
+So a privileged app is `priv_app` (or `gmscore_app` by name) whatever its target SDK.
+`name=` is matched against the process name (`selinux_android_setcontext(..., seinfo, pkgname)`
+is called with the process's nice name); matching is case-insensitive (`strcasecmp`,
+`android_seapp.c`), and `.*` / `:*` are prefixes.
+
+Levels, `android_seapp.c:691-713` (`userid = uid / AID_USER_OFFSET`, `appid = uid % AID_USER_OFFSET`
+minus `AID_APP_START` for `_app`, lines 838-850):
+```
+case LEVELFROM_NONE:  "s0"
+case LEVELFROM_USER:  "s0:c%u,c%u", 512 + (userid & 0xff), 768 + (userid>>8 & 0xff)
+case LEVELFROM_ALL:   "s0:c%u,c%u,c%u,c%u", appid & 0xff, 256 + (appid>>8 & 0xff),
+                                            512 + (userid & 0xff), 768 + (userid>>8 & 0xff)
+```
+
+Shared UIDs (`services/core/java/com/android/server/pm/SharedUserSetting.java:262-291`,
+`fixSeInfoLocked`): *"Determine the targetSdkVersion for a sharedUser and update
+pkg.applicationInfo.seInfo to ensure that all apps within the sharedUser share an SELinux domain.
+Use the lowest targetSdkVersion of all apps within the shared user"*, and
+`final boolean isPrivileged = isPrivileged() | ps.isPrivileged();`, where the shared user's
+private flags are the OR of its members' (`addPackage`: `setPrivateFlags(this.getPrivateFlags() | packageSetting.getPrivateFlags());`).
+
+### 2.4 Trusted inputs this needs
+
+| Input | Android source | Gesher source (never the guest) |
 |---|---|---|
-| any process of UID u | another process of UID u (same app, or `sharedUserId` apps with the same target-SDK domain) | allowed |
-| app A, targetSdk >= 28 | app B (different UID) | EACCES (levels differ) |
-| app A, targetSdk 26-27 | app B, targetSdk 26-27 | **allowed** (both `untrusted_app_27`, level per user) |
-| app A, targetSdk < 26 | app B, targetSdk < 26 | **allowed** (both `untrusted_app_25`, level per user) |
-| app A, targetSdk 26-27 | app B, targetSdk < 26 | EACCES (domains differ) |
-| app A, targetSdk >= 28 | same UID but a different target-SDK domain | not reachable in practice: one UID has one target SDK unless `sharedUserId` packages differ |
+| UID, Android user | process UID | the enrolled/registered `uid` (Gesher enrolls apps only as 10000-19999, so user 0) |
+| seinfo target SDK | package `targetSdkVersion`; minimum over a shared UID | the installed package's parsed manifest in `PackageManagerService` (Java), minimum over `PackageUids`' shared group |
+| privileged | installed in `/system/priv-app`; OR over a shared UID | `ApkPackage.isSystemAddon()` (Gesher sets `PRIVATE_FLAG_PRIVILEGED` exactly for verified system addons, `ApkPackage.installed`), OR over the shared group |
+| process name (GMS selectors) | process nice name | the process record the launcher starts |
+| platform seinfo | signed with the platform key | never: Gesher has no platform certificate, so this class is not produced |
+| isolated | UID in the isolated range | never: Gesher allocates no isolated UIDs (no `FLAG_ISOLATED_PROCESS` handling in `app/java/com/gesher/server`) |
+| system roles | init / zygote labels | the broker role: `kSystemServer` → `system_server`, `kServiceManager`/`kContextManager` → `servicemanager`, `kLauncher`/`kOperator` (Android UID 2000) → `shell` |
 
-"Authorization when connecting" therefore means: the broker records, for each bound name, the
-**connect class** of the process that created the listening socket, and admits a connect only
-when the connector's class equals it. Otherwise connect fails with EACCES and the binding is
-untouched. A connect class is (domain bucket from the target SDK and app class, level), where
-the level is the UID for `levelFrom=all` domains and the Android user for `levelFrom=user` ones.
+The launcher (unprotected `binderd` launch channel) and the protected authority receive these
+as a packed **launch policy** `{app class, seinfo target SDK}` with each application
+registration, from the Java package manager, and store it in `peer::Peer` /
+`ProtectedPeer`. Forked descendants inherit it from the enrolled parent, as they inherit the UID.
 
-## 3. What Gesher has today (read at `2d8e46a7f`)
+## 3. The connect matrix
 
-- **Per-app files (the code to remove).** `compat/posix/src/abstract_unix.{h,cc}` hashes
+Notation: `L(u)` = `s0:c512,c768` (user 0, `levelFrom=user`); `L(a)` = `s0:c<a&0xff>,c<256+(a>>8&0xff)>,c512,c768`
+(`levelFrom=all`, `a` = UID - 10000). `TE` = section 2.1, `MLS` = section 2.2. The rule is
+symmetric, so each row covers both directions.
+
+| # | Listener creator | Connector | Contexts | Result | Rule |
+|---|---|---|---|---|---|
+| 1 | app A (target 34), process 1 | app A, process 2 | `untrusted_app` `L(a)` both | allowed | TE self; MLS equal |
+| 2 | `sharedUserId` A (target 34) | `sharedUserId` B (target 34), same UID | `untrusted_app` `L(a)` both | allowed | TE self; MLS equal |
+| 3 | `sharedUserId` A (target 34) | `sharedUserId` B (target 25), same UID | both `untrusted_app_25` `L(u)` (shared minimum 25) | allowed | `fixSeInfoLocked`; TE self; MLS equal |
+| 4 | `sharedUserId` A (target 30) | `sharedUserId` B (target 28), same UID | both `untrusted_app_27` `L(a)` (minimum 28) | allowed | as row 3 |
+| 5 | app A (target 26) | app B (target 27) | `untrusted_app_27` `L(u)` both | allowed | TE self; MLS equal |
+| 6 | app A (target 23) | app B (target 25) | `untrusted_app_25` `L(u)` both | allowed | TE self; MLS equal |
+| 7 | app A (target 26) | app B (target 25) | `untrusted_app_27` vs `untrusted_app_25`, `L(u)` both | **EACCES** | TE: no allow between the domains |
+| 8 | app A (target 28) | app B (target 27) | `untrusted_app_27` `L(a)` vs `untrusted_app_27` `L(u)` | **EACCES** | MLS: levels differ |
+| 9 | app A (target 34) | app B (target 34) | `untrusted_app` `L(a)` vs `L(b)` | **EACCES** | MLS |
+| 10 | app A (target 34) | app B (target 25) | `untrusted_app` vs `untrusted_app_25` | **EACCES** | TE and MLS |
+| 11 | app A (target 30) | app B (target 29) | `untrusted_app_30` vs `untrusted_app_29` | **EACCES** | TE and MLS |
+| 12 | Vending (system addon) | another non-GMS system addon | `priv_app` `L(u)` both | allowed | TE self; MLS equal |
+| 13 | GMS `com.google.android.gms` | GSF `com.google.android.gsf` (or `com.google.android.gms:persistent`) | `gmscore_app` `L(u)` both | allowed | TE self; MLS equal |
+| 14 | Vending (`priv_app`) | GMS (`gmscore_app`) | `L(u)` both | **EACCES** | TE |
+| 15 | GMS (`gmscore_app`) | app (target 26) | `gmscore_app` vs `untrusted_app_27`, `L(u)` both | **EACCES** | TE |
+| 16 | Vending (`priv_app`) | app (target 23) | `priv_app` vs `untrusted_app_25`, `L(u)` both | **EACCES** | TE |
+| 17 | system addon whose process name starts `com.google.android.gms.` | GMS | `gmscore_app` both | allowed | name selector line 202 |
+| 18 | `system_server` | any app | `system_server` `s0` (trusted) vs app | **EACCES** | TE (MLS would pass) |
+| 19 | any app | `system_server` | as row 18 | **EACCES** | TE |
+| 20 | `system_server` | `system_server` | same | allowed | TE self |
+| 21 | `shell` (launcher, operator) | any app or `system_server` | `shell` vs other | **EACCES** | TE (MLS would pass) |
+| 22 | `shell` | `shell` | same | allowed | TE self |
+| 23 | `servicemanager` | anything else | `servicemanager` vs other | **EACCES** | TE |
+| 24 | isolated process | isolated process | `isolated_app` `L(u)` both | allowed on Android; **not produced by Gesher** | TE self; MLS equal |
+| 25 | isolated process | its own app | `isolated_app` vs `untrusted_app*` | EACCES on Android; not produced | TE |
+| 26 | `platform_app` | `platform_app` / other | `L(u)` | allowed / EACCES; **not produced by Gesher** | TE |
+| 27 | unauthenticated caller | unauthenticated caller | none (section 6) | allowed (Gesher choice) | no Android equivalent |
+| 28 | unauthenticated caller | any authenticated process | none | **EACCES** (Gesher choice) | no Android equivalent |
+
+Rows 24-26 are computed by the same function and tested, but no Gesher launch produces them.
+
+## 4. What Gesher has today (read at `2d8e46a7f`)
+
+- **Per-app files (to remove).** `compat/posix/src/abstract_unix.{h,cc}` hashes
   (package, data root, name) into a hidden `gu-<hash>` socket file in the frozen TEMP directory,
-  with a `.lock` file held by the binding process, and falls back to the TEMP directory's 8.3 short
-  name (`GetShortPathNameW`) when the path does not fit `sun_path`. `socket.cc` maps abstract
-  bind/connect onto that file, and `ManagedBind` publishes the public abstract name for it.
-  All of this is replaced, not kept beside the broker registry.
-- **Broker identity.** The unprotected broker authenticates a pipe client through
-  `peer::Registry::Authenticate` → `Peer{process, generation, role, uid, installation, package}`
-  (`compat/binder/peer_registry.h`), enrolled only by the private launcher channel. The protected
-  broker authenticates through `ProtectedPeers::FindClient` → `ProtectedPeer{pid, uid, role,
-  installation, package}` (`compat/binder/protected_peers.h`), registered by the protected
-  authority. `NetworkIdentity()` in `binderd.cc` gives both as one `NetworkCaller` with `uid`,
-  `pid`, `installation`, `live()`. **Neither record has the target SDK or an app class
-  (privileged/platform/GMS).** The target SDK exists in the protected launch request
-  (`protected_runtime_wire.h` `target_sdk`, passed to the child as `--target-sdk`) and in the
-  guest (`application_target_sdk.h`), but the guest value is not trusted and the authority does
-  not pass it on to `ProtectedPeers::Register`. The registry is optional (`g_peer_registry` may
-  be null); without it callers have no authenticated identity at all.
-- **Unprotected managed listeners.** `ManagedBind` / `ManagedListen` (`binderd.cc`) bind a real
-  Winsock AF_UNIX path inside the broker, keep the listener in `g_socket_listeners` /
-  `g_listener_files`, and publish the public name into the shared socket view. The capability
-  collector releases a bind-only socket "at the last external close". `ManagedUnixAvailable()`
-  (`compat/posix/src/unix_rights.cc`) is `!ProtectedBinderEndpoint() && Doorbell() && Positions()`,
-  so none of this runs in the protected runtime.
+  with a `.lock` file held by the binding process and a `GetShortPathNameW` 8.3 fallback.
+  `socket.cc` maps abstract bind/connect onto that file; `ManagedBind` publishes the public name.
+- **Broker identity.** `peer::Registry::Enroll` → `Peer{process, generation, role, uid,
+  installation, package}` (`compat/binder/peer_registry.h`), enrolled only by the private launcher
+  channel (`launch::Request`, `compat/binder/launch_channel.h`, sent by
+  `compat/framework/services_zygote.cc` `EnrollProcess`). The protected broker:
+  `ProtectedPeers::Register` → `ProtectedPeer{pid, uid, role, installation, package}`, from the
+  authority's `bootstrap_wire::Request` (`protected_bootstrap.cc` `Registrations::Apply`).
+  **Neither record carries the target SDK or the app class.** The protected spawn request carries
+  the application's `target_sdk` (`protected_runtime_wire.h`), which is the compatibility target
+  for `--target-sdk`, not the shared-UID seinfo minimum, and it is not passed to `Register`.
+- **No registry in the unprotected developer mode.** `g_peer_registry` exists only with a launch
+  authority (`binderd.cc`); without it nobody has an authenticated identity (section 6).
+- **Unprotected managed listeners** (`ManagedBind` / `ManagedListen`, capability collector) and
+  `ManagedUnixAvailable()` = `!ProtectedBinderEndpoint() && Doorbell() && Positions()`: none of it
+  runs in the protected runtime.
 - **Protected local relay.** `CreateLocalPair` (`loopback_relay.h`, `loopback_datagram.inc`)
-  joins two broker-validated placeholder sockets as a stream/datagram/seqpacket pair with
-  `LocalCredentials{pid, uid, gid}` taken "only from the authenticated peer registry", and
-  `LocalRightsHooks` (`enqueue/receive/discard/retire/collect`) for SCM_RIGHTS. The relay already
-  defines `DatagramOperation::kListen` and `kAccept` for its loopback listener.
-- **Last reference.** `SocketHandleCount()` counts real kernel handles to a socket identity,
-  including fork inheritance, dup, staged rights groups and recipients;
-  `CollectLocalRightsLocked()` and `socket_lifetime::Trace` treat an unknown count as reachable.
-  `hooks.retire` fires when an endpoint's identity is retired.
+  joins two broker-validated placeholder sockets with `LocalCredentials{pid, uid, gid}` from the
+  authenticated peer registry, `LocalRightsHooks` for SCM_RIGHTS, and `kListen` / `kAccept`.
+- **Last reference.** `SocketHandleCount()`, `CollectLocalRightsLocked()`,
+  `socket_lifetime::Trace`, `hooks.retire`.
 
-## 4. Design
+## 5. Design
 
-### 4.1 The registry
-One `AbstractNames` table in the broker of the environment (the unprotected `binderd`, or the
-protected broker; one environment runs one of them):
+### 5.1 The connect policy (pure, one place)
+`compat/binder/android_connect_policy.h`, no Windows dependency, compiled by the broker and by
+a table-driven host test:
+- `LaunchPolicy{AppClass app_class; uint16_t seinfo_target_sdk;}` with
+  `AppClass ∈ {kOrdinary, kPrivileged, kGmsCore}` for producible apps (plus `kPlatform`,
+  `kIsolated` for rows 24-26), and a packed 32-bit form for the wires.
+- `SecurityContext ForApplication(uid, LaunchPolicy)`, `ForSystemRole(role)`,
+  `Unauthenticated()`: domain + level + `mls_trusted`, exactly section 2.3.
+- `ConnectDecision Decide(client, server)` → `kAllowed`, `kDeniedTypeEnforcement`,
+  `kDeniedMls`, `kDeniedUnauthenticated`. Callers map every denial to EACCES.
 
+### 5.2 Trusted inputs (structural, before the namespace change)
+- Java: `AndroidSecurityClass.of(pm, pkg, processName)` computes the launch policy from the
+  installed package (section 2.4): shared-group minimum target SDK, OR of system-addon status,
+  GMS name selectors on the process name.
+- Unprotected: `Zygote.spawnProtectedApp` → `SpawnProtectedApp` → `Enrollment` →
+  `launch::Request.launch_policy` (wire version 3) → `ServeLaunchAuthority` validates →
+  `peer::Registry::Enroll(..., LaunchPolicy)` → `Peer::launch_policy`;
+  `EnrollDescendant` copies the parent's.
+- Protected: `ProtectedRuntime.spawn` → `nativeSpawnProtected` → protected spawn request →
+  authority → `bootstrap_wire::Request.launch_policy` (the existing `reserved` word) →
+  `ProtectedPeers::Register(..., LaunchPolicy)` → `ProtectedPeer::launch_policy()`; fork
+  enrollment copies the parent's.
+- A registration without a valid launch policy for an application role is refused (no guess).
+  System roles carry none; their context comes from the role.
+
+These commits change no behavior: the data is carried and validated, and nothing reads it yet.
+
+### 5.3 The registry
+One `AbstractNames` table in the environment's broker (unprotected `binderd` or the protected
+broker):
 ```
 name bytes (1..107, NULs allowed) -> Binding {
-  SocketIdentity witness;        // the bound endpoint's kernel identity (last-reference test)
-  ConnectClass owner;            // frozen at bind from the authenticated caller, never from the guest
-  Listener* listener;            // null until listen(); backlog of pending relay pairs
-  Credentials creds;             // SO_PEERCRED of the creating process (pid, uid, gid)
+  SocketIdentity witness;   // the bound endpoint's kernel identity (last-reference test)
+  SecurityContext owner;    // frozen at bind from the authenticated caller, never the guest
+  Listener* listener;       // null until listen(); backlog of pending relay pairs
+  Credentials creds;        // SO_PEERCRED of the creating process
 }
 ```
+- `bind`: authenticate, check the endpoint is an unbound AF_UNIX stream socket of the caller,
+  insert under one lock: taken → EADDRINUSE for every caller; free → bound, public name
+  (`\0` + bytes) published in the socket view.
+- `connect`: absent or not listening → ECONNREFUSED; `Decide(caller, owner)` denies → EACCES,
+  binding untouched; otherwise a relay stream pair, server end queued, client end completed.
+  Full backlog → EAGAIN (non-blocking) or wait.
+- `accept`: next queued server end; `getsockname` = listener's public name; `SO_PEERCRED` = the
+  client's authenticated credentials.
+- Guest code never sends a native path.
 
-- `bind(abstract)` sends the name and the endpoint to the broker. The broker authenticates the
-  caller, checks the endpoint is an unbound AF_UNIX stream socket of that caller, then inserts
-  under one lock: present → `EADDRINUSE` for every caller (global collisions); absent → bound,
-  and the public name (`\0` + bytes, exact length) is published in the socket view as today.
-- `connect(abstract)`: absent or not listening → `ECONNREFUSED`; `ConnectClass` differs →
-  `EACCES` (section 7, Q3); otherwise the broker creates a relay stream pair (4.3), queues the
-  server end on the listener's backlog, and completes the client end. Backlog full → `EAGAIN`
-  for non-blocking, wait otherwise, as on Linux.
-- `accept` takes the next queued server end; `getsockname` returns the listener's public name,
-  `getpeername` on the accepted socket returns an unnamed peer (length 2) unless the client bound
-  a name, and `SO_PEERCRED` returns the client's authenticated `LocalCredentials`.
-- Guest code never sends a native path. The broker creates and names every native object.
+### 5.4 Lifetime
+The binding belongs to the bound socket. Released when the broker's collection sees the witness
+unreachable (`SocketHandleCount()` at the broker's own handles, no lane, no in-flight rights:
+the `CollectLocalRightsLocked` rule) or the relay `retire` hook fires. Fork, exec and SCM_RIGHTS
+keep it; process death releases it only with the last handle; an unknown count keeps it. Pending
+connections are reset (ECONNRESET) when the listener retires.
 
-### 4.2 Lifetime
-A binding belongs to the bound socket, not the binding process. The name is released when the
-broker's existing collection observes the witness unreachable: `SocketHandleCount()` equals the
-broker's own internal handles, with no lane open and no in-flight rights entry holding it (the
-same rule as `CollectLocalRightsLocked`), or when the relay's `retire` hook fires for that
-identity. A listener carried through fork, exec or SCM_RIGHTS keeps its name. Process death
-releases it only when the dead process held the last handle. An unknown handle count keeps the
-name (conservative, as the collector does today). Pending, not yet accepted connections are reset
-(`ECONNRESET` on the client) when the listener is retired.
+### 5.5 Transport
+Both runtimes use the protected local relay (`CreateLocalPair(kind=1)` between the client's
+placeholder and a broker-created placeholder queued on the listener). Readiness is published
+only after the queued end is complete; lookup, decision, pair creation and queue insertion run
+under one broker lock (the QA-noted connect/accept publication windows). Pathname sockets are
+unchanged.
 
-### 4.3 Transport
-- **Protected runtime:** extend the local relay. A listener is a relay host with a backlog;
-  `connect` is `CreateLocalPair(kind=1)` between the client's placeholder and a broker-created
-  placeholder that is queued on the listener and duplicated into the accepting process on
-  `accept`. Readiness (`POLLIN` on the listener when the backlog is non-empty) uses the relay's
-  existing status word. SCM_RIGHTS over accepted sockets uses the existing `LocalRightsHooks`.
-- **Unprotected runtime:** the same registry and the same relay transport, so both runtimes have
-  one implementation and one set of tests. The managed pathname listener code is not used for
-  abstract names (it needs a native path, which is what the review rules out). Pathname sockets
-  are unchanged.
-- The QA-noted windows are kept closed by doing name lookup, class check, pair creation and
-  backlog insertion under one broker lock, and by publishing the listener's readiness only after
-  the queued end is complete (no accept of a half-created pair; no connect that succeeds against
-  a listener being retired).
+### 5.6 Removed
+`abstract_unix.{h,cc}`, `AbstractNamespaceIdentity` / `ExternalStorageAbstractNamespaceIdentity`
+in `storage_policy`, the hidden-file branches in `socket.cc`, the `actual` path for abstract
+names in `ManagedBind`. palmoni5's three fixes stay in substance.
 
-### 4.4 Removed
-`abstract_unix.{h,cc}` (hash file names, `.lock` files, TEMP directory, `GetShortPathNameW`),
-`ExternalStorageAbstractNamespaceIdentity()` and `AbstractNamespaceIdentity` in
-`storage_policy`, the hidden-file branches in `socket.cc`, and the `actual` path for abstract
-names in `ManagedBind`. palmoni5's fixes stay in substance: the authority is the broker's frozen
-launch identity (stronger than frozen environment values), accepted sockets keep the public
-name, and a refused connect leaves no abstract peer.
+## 6. Decisions taken for revision 1's open questions
 
-### 4.5 Tests (after the decisions)
-Test commit before each behavior change (RFC #713 order).
-1. Host contract fixtures (`tools/test_named_recvfrom.py`, `tools/test_socket_control_busy.py`):
-   the registry as a pure table driven by the production code: global EADDRINUSE across two
-   classes, same-class connect, other-class EACCES, unbound ECONNREFUSED, embedded NULs,
-   107-byte names, release only at last reference (fork copy, rights in flight, exit of the
-   binder while a child holds it), readiness only after a complete queued end.
-2. Windows host test (`tests/native/abstract_unix_windows_test.cc`, MSVC `/W4 /WX` and
-   llvm-mingw `-Werror`): the same against the real broker in the unprotected runtime with two
-   enrolled UIDs.
-3. Real protected runtime: the four cases from the review (two protected apps colliding,
-   same-identity connect, denied connect, last-reference release; binary names; listener
-   readiness) in the CI track that installs protected apps, if it can host two; otherwise in
-   `HUMAN_TEST.md`.
+- **Q1 (decided by the maintainer, 20:14):** both layers, section 2-3.
+- **Q2, callers with no authenticated identity** (dalvikvm run directly, the unprotected
+  developer mode without a launch authority, tools): **one "unauthenticated" class.** Its
+  members may connect among themselves; it can never connect to or from an authenticated
+  process (EACCES both ways). No Android domain is invented for them. This is a Gesher-specific
+  choice for non-app callers, listed in the PR. The alternative is to deny them abstract
+  sockets entirely (EACCES on bind/connect); its cost is that the CI tracks that run the
+  framework without the launcher lose the round-1 LocalSocket check
+  (`tests/framework/...` LocalServerSocket/LocalSocket in the abstract namespace) and
+  developer-mode runs lose abstract sockets that work today. In developer mode every app is
+  unauthenticated, so apps there can reach each other's names; that mode already runs apps
+  without AppContainer isolation between them.
+  The CI dependency: `tests/windows/run-tests.ps1` runs `gesher.FrameworkLocalSocketTest`
+  with `dalvikvm.exe` directly, with no `binderd` at all. With no broker there is no shared
+  registry, so such a process keeps a **process-local** table (bind, connect and accept inside
+  the one process, which is what that check does); a second broker-less process cannot see its
+  names. This is part of the same Gesher choice and is listed with it.
+- **Q3, the errno for a denied connect:** EACCES, Android's result for a denied `connectto`.
 
-## 5. Behavior change for applications (after)
-- `new LocalServerSocket("x")` in app A, then in app B: B gets `IOException` (EADDRINUSE), as on
-  Android. Before (per-app design): B silently got its own "x".
-- `new LocalSocket().connect(new LocalSocketAddress("x"))` from app B to A's "x": `IOException`
-  (EACCES) for targetSdk >= 28, as on Android. Before: ECONNREFUSED from an empty namespace.
-
-## 6. Not in scope
-The `gesher-app devtools PACKAGE` bridge from #733 (a trusted shell-side connector; needs its
-own policy decision). Datagram/seqpacket abstract sockets keep today's behavior for AF_UNIX
-datagram sockets (to be listed in the PR).
-
-## 7. Decisions needed from the maintainer
-
-**Q1. Which identities may connect (the connect class).** The Android rule needs the target SDK
-and the app class, which the broker does not have.
-- **(a) Same Android UID only.** Exact for every app targeting SDK 28 or newer, for
-  `sharedUserId` groups, and for all processes of one app. Uses only `uid` already in both
-  identity records. It is stricter than Android in one case: two different apps both targeting
-  26-27 (or both < 26) get EACCES where Android allows the connect. This needs no authority
-  change.
-- **(b) The full AOSP class.** Add a trusted target SDK (and privileged/platform/GMS class, if
-  Gesher grants those) to `peer::Registry::Enroll` and `ProtectedPeers::Register`, supplied by the
-  launcher/authority from the installed package's parsed manifest, never from the guest. Then
-  compute the domain bucket and level exactly as the `seapp_contexts` table above. This changes
-  the authority's registration wire (security-sensitive) and should be its own PR first.
-- **(c) (a) now, (b) as a tracked follow-up**, with the legacy cross-app case listed under "Not
-  verified / known difference" in the PR.
-
-My recommendation is (c). (a) never grants a connection Android would refuse, and the legacy
-case it refuses is rare: only cross-package abstract IPC between apps targeting SDK 27 or lower.
-
-**Q2. Callers without an authenticated application identity** (no registry, or a process the
-registry does not know: standalone runs, tools, system_server).
-- (a) They cannot bind or connect abstract names: `EACCES`. Safe, but standalone
-  `gesher-app run` without the launcher loses abstract sockets that work on this branch today.
-- (b) One shared "unauthenticated" class among themselves, still refused to and from any
-  authenticated app. This keeps standalone runs working.
-- (c) Per-process only.
-My recommendation is (b) for the unprotected environment only. The protected runtime has no
-unauthenticated callers.
-
-**Q3. The errno for a denied connect.** Android returns `EACCES` (SELinux `connectto`). The
-per-app design returned `ECONNREFUSED`, which also hides whether the name exists. My
-recommendation is `EACCES`, as on Android. The name's existence is already visible to every app
-through bind's global EADDRINUSE.
+## 7. Commit plan (RFC #713 order)
+1. `test(binder)`: table-driven host test of the connect policy, rows 1-28 (fails: no policy).
+2. `feat(binder)`: `android_connect_policy.h` (pure, unused).
+3. `test` + `refactor(launch)`: unprotected launch policy through `Enroll` (no behavior change).
+4. `test` + `refactor(protected)`: protected launch policy through `Register` (no behavior change).
+5. `test(posix)`: shared-namespace host fixtures and Windows host test (fail on the per-app design).
+6. `feat(posix)`: broker registry + relay transport; remove the per-app files.
+7. CI tracks and `HUMAN_TEST.md` for the four real-Windows cases.
