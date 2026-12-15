@@ -3809,12 +3809,20 @@ void CopyUnixName(const std::shared_ptr<socket_shared::View>& source, bool sourc
                   static_cast<size_t>(size - 1));
 }
 
+// The name an application bound, as getsockname reports it: a pathname with
+// its NUL, or an abstract name (#733), a NUL then the name's bytes, which
+// may hold NULs. The caller bound its hidden socket file (`actual`).
+bool PublishableUnixName(const std::vector<uint8_t>& name) {
+  if (name.empty() || name.size() > sizeof(BrokerUnixAddress::path)) return false;
+  if (name[0] == 0) return true;
+  return name.size() >= 2 && name.back() == 0 && !memchr(name.data(), 0, name.size() - 1);
+}
+
 int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t section, uint64_t gate,
                     const std::string& actual, const std::vector<uint8_t>& public_name) {
   if (actual.empty() || actual.size() >= sizeof(BrokerUnixAddress::path) ||
       actual.find('\0') != std::string::npos || !AbsoluteUnixName(actual) ||
-      public_name.size() < 2 || public_name.size() > sizeof(BrokerUnixAddress::path) ||
-      public_name.back() != 0 || memchr(public_name.data(), 0, public_name.size() - 1)) return -EINVAL;
+      !PublishableUnixName(public_name)) return -EINVAL;
   ImportedSocket imported;
   if (!ImportSocket(process, native, section, gate, &imported)) return -EPERM;
   if (imported.view->Data()->native_family != 1 || imported.view->Data()->native_type != 1)
@@ -5318,7 +5326,7 @@ void ServeRights(HANDLE pipe, In in, const ProtectedIdentity& protected_peer = {
           actual_length == 0 || actual_length >= sizeof(BrokerUnixAddress::path)) break;
       std::string actual(actual_length, '\0');
       if (!req.Read(actual.data(), actual.size()) || !req.Get(&public_length) ||
-          public_length < 2 || public_length > sizeof(BrokerUnixAddress::path)) break;
+          public_length == 0 || public_length > sizeof(BrokerUnixAddress::path)) break;
       std::vector<uint8_t> public_name(public_length);
       if (!req.Read(public_name.data(), public_name.size()) || req.p != req.end) break;
       reply.Put<int32_t>(ManagedBind(pipe, client, socket, section, gate, actual, public_name));

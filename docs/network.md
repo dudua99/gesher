@@ -36,6 +36,37 @@ replies and file status. Closing a process's last local descriptor leaves any
 inherited descriptors in other processes usable. Passing a route netlink
 descriptor through descriptor transfer or addressing another process is unsupported.
 
+### Abstract AF_UNIX names (#733)
+
+A Linux abstract name (`sun_path[0] == '\0'`, [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html)),
+which `LocalServerSocket(String)` and `LocalSocketAddress(String)` use, is kept
+per application. Windows AF_UNIX knows only pathnames, so
+`compat/posix/src/abstract_unix.cc` maps each name to a hidden socket file
+`gu-<16 hex digits>` in the process's `TEMP` directory: SHA-256 of the
+application's identity (`GESHER_APP_PACKAGE`, `ANDROID_DATA`) and the name's
+bytes, embedded NULs included. In the protected runtime `TEMP` is the
+application's own temporary directory, which all its processes share and only
+its AppContainer can open; on the developer device and in standalone runs the
+identity in the hash keeps applications apart in the user's `TEMP`. Another
+application's name is not found: `connect` gives `ECONNREFUSED`. If the full path
+does not fit `sun_path`, the directory's 8.3 short name is used, and failing
+that `bind`/`connect` return `ENAMETOOLONG`.
+
+`bind` holds `gu-<hash>.lock` open without sharing while the name is bound: a
+second `bind` of the name gives `EADDRINUSE` in any process, and a dead owner's
+lock goes with its process, so its leftover socket file is removed by the next
+`bind`. Closing the bound socket deletes the socket file, then the lock.
+`connect` to a name with no socket file gives `ECONNREFUSED`; a dead owner's file
+is refused by Winsock itself. `getsockname`, `getpeername` and a bound client's
+address from `accept` report the abstract form with its exact length.
+
+Limits: the name lives with the description in the process that bound it. A
+listening socket that outlives that process in another one (inherited across
+fork or exec, or sent with `SCM_RIGHTS`) keeps its connections but loses its
+name. Autobind (`bind` with only `sun_family`) is not provided. Only
+`SOCK_STREAM` exists, as for pathnames: Windows AF_UNIX has no datagram or
+seqpacket sockets.
+
 ### Android HttpEngine
 
 `android.net.http` is supplied by gesher-app.jar, including `HttpEngine.Builder`,

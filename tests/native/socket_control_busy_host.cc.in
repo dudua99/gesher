@@ -212,8 +212,11 @@ int DatagramBind(const Address&, const std::shared_ptr<SocketDescription>&) { st
 int RetainedListen(int, const std::shared_ptr<SocketDescription>&) { std::abort(); }
 }
 @OUTER_CLEANUP@
+@IS_ABSTRACT_NAME@
 @MANAGES_UNIX_BIND@
 @BIND_NATIVE@
+// These sockets bind pathnames; abstract names have their own suites.
+int BindAbstract(int, SocketFd&, const ws::Address&) { std::abort(); }
 @BIND@
 @LISTEN@
 #if defined(__GNUC__) && !defined(__clang__)

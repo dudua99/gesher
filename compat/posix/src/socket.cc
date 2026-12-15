@@ -22,6 +22,7 @@
 #include <atomic>
 #include <stdlib.h>
 
+#include "abstract_unix.h"
 #include "internal.h"
 #include "storage_policy.h"
 #include "linux_socket.h"
@@ -32,6 +33,7 @@
 #include "../../binder/brokered_network.h"
 
 namespace ws = gesher::ws;
+namespace abstract_unix = gesher::abstract_unix;
 using gesher::SocketFd;
 using namespace gesher::sock;
 
@@ -151,13 +153,93 @@ void ReleaseSocketControlCaller(void* raw) {
 
 constexpr int kTypeFlags = SOCK_NONBLOCK | SOCK_CLOEXEC;
 
-// An AF_UNIX name is a path (path.cc): the names under /dev and /proc are
-// not files on Windows. Abstract names (a leading NUL) pass unchanged, and
-// Winsock rejects them.
-bool MapUnixPath(ws::Address* address, bool binding, bool absolute = false) {
-  if (address->family != ws::Family::kUnix || address->data_len == 0 || address->data[0] == 0) {
-    return true;
+// An abstract AF_UNIX name (unix(7)): a leading NUL, then the name's
+// bytes up to the address length, embedded NULs included.
+bool IsAbstractName(const ws::Address& address) {
+  return address.family == ws::Family::kUnix && address.data_len != 0 && address.data[0] == 0;
+}
+
+// The TEMP directory the process was launched with (the protected runtime
+// sets it per application), or GetTempPath's choice without one.
+std::wstring TemporaryDirectory() {
+  wchar_t buffer[MAX_PATH + 1];
+  DWORD length = GetEnvironmentVariableW(L"TEMP", buffer, MAX_PATH + 1);
+  if (length == 0 || length > MAX_PATH) length = GetTempPathW(MAX_PATH + 1, buffer);
+  if (length == 0 || length > MAX_PATH) return {};
+  return std::wstring(buffer, length);
+}
+
+// This process's abstract namespace (abstract_unix.h): its TEMP directory,
+// keyed by the application's launch identity. Fixed at first use, so a
+// later change of the environment cannot move a process's names.
+const abstract_unix::Scope& AbstractScope() {
+  static const abstract_unix::Scope scope = [] {
+    const char* package = getenv("GESHER_APP_PACKAGE");
+    return abstract_unix::ScopeFor(TemporaryDirectory(), package != nullptr ? package : "",
+                                   gesher::ExternalStorageDataRoot());
+  }();
+  return scope;
+}
+
+int AbstractErrno(abstract_unix::Status status, DWORD error) {
+  switch (status) {
+    case abstract_unix::Status::kOk: return 0;
+    case abstract_unix::Status::kInUse: return EADDRINUSE;
+    case abstract_unix::Status::kNoListener: return ECONNREFUSED;
+    case abstract_unix::Status::kTooLong: return ENAMETOOLONG;
+    case abstract_unix::Status::kFailed: break;
   }
+  return gesher::ErrnoFromWin32(error);
+}
+
+// The hidden socket file behind an abstract address.
+bool LocateAbstractName(const ws::Address& address, abstract_unix::Target* target) {
+  // sun_path holds the leading NUL and the name; a longer address is invalid.
+  if (address.data_len > abstract_unix::kMaxNameBytes + 1) return errno = EINVAL, false;
+  const std::string_view name(reinterpret_cast<const char*>(address.data) + 1, address.data_len - 1);
+  DWORD error = 0;
+  const abstract_unix::Status status = abstract_unix::Locate(AbstractScope(), name, target, &error);
+  if (status != abstract_unix::Status::kOk) return errno = AbstractErrno(status, error), false;
+  return true;
+}
+
+// The Winsock pathname that stands for an abstract target.
+ws::Address NativeUnixAddress(const abstract_unix::Target& target) {
+  ws::Address native{ws::Family::kUnix};
+  memcpy(native.data, target.address.data(), target.address.size());
+  native.data_len = target.address.size() + 1;
+  return native;
+}
+
+// connect/sendto to an abstract name: its socket file, or ECONNREFUSED when
+// nobody bound the name.
+bool MapAbstractTarget(ws::Address* address) {
+  abstract_unix::Target target;
+  if (!LocateAbstractName(*address, &target)) return false;
+  DWORD error = 0;
+  const abstract_unix::Status status = abstract_unix::FindListener(target, &error);
+  if (status != abstract_unix::Status::kOk) return errno = AbstractErrno(status, error), false;
+  *address = NativeUnixAddress(target);
+  return true;
+}
+
+// What getsockname/getpeername report when Winsock answers with the hidden
+// socket file: the abstract name the socket bound or connected to.
+void ReportAbstractName(ws::SocketDescription& description, bool peer, ws::Address* address) {
+  std::lock_guard<std::mutex> lock(description.error_mutex);
+  const ws::Address& abstract = peer ? description.abstract_peer : description.abstract_local;
+  if (abstract.family == ws::Family::kUnix) *address = abstract;
+}
+
+// An AF_UNIX name is a path (path.cc): the names under /dev and /proc are
+// not files on Windows. An abstract name is a hidden socket file
+// (abstract_unix.h); bind reserves one itself (BindAbstract).
+bool MapUnixPath(ws::Address* address, bool binding, bool absolute = false) {
+  if (IsAbstractName(*address)) {
+    if (binding) return errno = EINVAL, false;
+    return MapAbstractTarget(address);
+  }
+  if (address->family != ws::Family::kUnix || address->data_len == 0) return true;
   const char* name = reinterpret_cast<const char*>(address->data);
   std::string path(name, strnlen(name, address->data_len));
   std::wstring windows;
@@ -259,6 +341,24 @@ int BindNative(int fd, SocketFd& state, const ws::Address& address, const ws::Ad
   return EndControl(state, ws::Bind(state.socket, address, state.description));
 }
 
+// bind to an abstract name: reserve its hidden socket file, bind that file,
+// and keep the reservation with the description, so the name is free again
+// and the file gone once the description closes.
+int BindAbstract(int fd, SocketFd& state, const ws::Address& public_name) {
+  abstract_unix::Target target;
+  if (!LocateAbstractName(public_name, &target)) return -1;
+  std::unique_ptr<abstract_unix::Binding> binding;
+  DWORD error = 0;
+  const abstract_unix::Status reserved = abstract_unix::Binding::Reserve(target, &binding, &error);
+  if (reserved != abstract_unix::Status::kOk) return errno = AbstractErrno(reserved, error), -1;
+  if (BindNative(fd, state, NativeUnixAddress(target), public_name) < 0) return -1;
+  binding->MarkBound();
+  std::lock_guard<std::mutex> lock(state.description->error_mutex);
+  state.description->abstract_binding = std::move(binding);
+  state.description->abstract_local = public_name;
+  return 0;
+}
+
 }  // namespace
 
 // Android's INTERNET permission (<gesher/inet.h>): -1 until first asked, then 0 or 1.
@@ -276,8 +376,14 @@ int ConnectWithObserver(int fd, const void* raw, uint32_t length, ConnectObserve
   }
   ws::Address address;
   if (!ToAddress(static_cast<const sockaddr*>(raw), length, &address)) return -1;
+  if (IsAbstractName(address)) {
+    // Before the connection exists: getpeername reports it only once
+    // Winsock reports a peer.
+    std::lock_guard<std::mutex> lock(state.description->error_mutex);
+    state.description->abstract_peer = address;
+  }
   const bool managed_unix = state.description->shared && address.family == ws::Family::kUnix &&
-      address.data_len != 0 && address.data[0] != 0 && gesher::ManagedUnixAvailable();
+      address.data_len != 0 && gesher::ManagedUnixAvailable();
   if (!MapUnixPath(&address, false, managed_unix)) return -1;
   if (ws::HasDatagramRelay(state.description)) {
     int result, error;
@@ -643,6 +749,7 @@ int bind(int fd, const struct sockaddr* addr, socklen_t len) {
   }
   ws::Address address;
   if (!ToAddress(addr, len, &address)) return -1;
+  if (IsAbstractName(address)) return BindAbstract(fd, state, address);
   const ws::Address public_name = address;
   if (!MapUnixPath(&address, true, ManagesUnixBind(state, address))) return -1;
   return BindNative(fd, state, address, public_name);
@@ -788,6 +895,7 @@ int getsockname(int fd, struct sockaddr* addr, socklen_t* len) {
   ws::Address address;
   const int canonical = SharedUnixName(state.description->shared, false, &address);
   if (canonical < 0 || (canonical == 0 && ws::GetSockName(state.socket, &address, state.description) < 0)) return -1;
+  if (canonical == 0) ReportAbstractName(*state.description, false, &address);
   // An unnamed AF_UNIX socketpair end (ADR 0088, N44), not its loopback
   // transport; a client's hidden name (BindHiddenName) is no name either.
   if (IsUnixPairEnd(*state.description) || gesher::IsHiddenUnixName(address)) address = {ws::Family::kUnix};
@@ -805,6 +913,7 @@ int getpeername(int fd, struct sockaddr* addr, socklen_t* len) {
   ws::Address address;
   const int canonical = SharedUnixName(state.description->shared, true, &address);
   if (canonical < 0 || (canonical == 0 && ws::GetPeerName(state.socket, &address, state.description) < 0)) return -1;
+  if (canonical == 0) ReportAbstractName(*state.description, true, &address);
   if (IsUnixPairEnd(*state.description) || gesher::IsHiddenUnixName(address)) address = {ws::Family::kUnix};
   return WriteSocketName(address, addr, len);
 }
