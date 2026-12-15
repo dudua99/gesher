@@ -32,7 +32,8 @@ HANDLE StartSelf(const wchar_t* argument) {
   wchar_t path[MAX_PATH]{};
   if (!GetModuleFileNameW(nullptr, path, MAX_PATH)) return nullptr;
   std::wstring command = L"\"" + std::wstring(path) + L"\" " + argument;
-  STARTUPINFOW startup{sizeof(startup)};
+  STARTUPINFOW startup{};
+  startup.cb = sizeof(startup);
   PROCESS_INFORMATION process{};
   if (!CreateProcessW(path, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &process)) {
     return nullptr;

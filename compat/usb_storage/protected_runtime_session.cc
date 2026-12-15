@@ -2991,8 +2991,10 @@ DWORD Session::Run(const std::wstring& executable, std::unique_ptr<HostDisk> sel
       Sleep(25);
     }
     if (!found) {
-      if (const auto exit_code = ExitCodeIfEnded(server->launch->process())) {
-        system_server_exit_ = exit_code;
+      if (WaitForSingleObject(server->launch->process(), 0) == WAIT_OBJECT_0) {
+        // Exit-code diagnostics must not change early-exit classification if
+        // querying the optional detail fails.
+        system_server_exit_ = ExitCodeIfEnded(server->launch->process());
         startup_stage_ = "runtime.system-server-exited-before-ready";
         return ERROR_PROCESS_ABORTED;
       }
