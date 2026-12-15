@@ -31,6 +31,33 @@ static BOOL Message(HWND window, UINT message, WPARAM wparam, LPARAM lparam, DWO
       SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, result) != 0;
 }
 
+static LONG LeftEdge(HWND window) {
+  RECT bounds = {0};
+  GetWindowRect(window, &bounds);
+  return bounds.left;
+}
+
+/* Asks the dialog's own hit testing where its Close button is, so the check holds
+ * whoever draws the caption. Returns FALSE when no caption point reports HTCLOSE. */
+static BOOL CloseButtonOnLeft(HWND dialog, BOOL* on_left) {
+  TITLEBARINFO title;
+  ZeroMemory(&title, sizeof(title));
+  title.cbSize = sizeof(title);
+  if (!GetTitleBarInfo(dialog, &title) || title.rcTitleBar.right <= title.rcTitleBar.left) return FALSE;
+  const LONG y = (title.rcTitleBar.top + title.rcTitleBar.bottom) / 2;
+  LONG first = -1, last = -1;
+  for (LONG x = title.rcTitleBar.left; x < title.rcTitleBar.right; ++x) {
+    DWORD_PTR hit = HTNOWHERE;
+    if (!Message(dialog, WM_NCHITTEST, 0, MAKELPARAM((SHORT)x, (SHORT)y), &hit)) return FALSE;
+    if ((LRESULT)hit != HTCLOSE) continue;
+    if (first < 0) first = x;
+    last = x;
+  }
+  if (first < 0) return FALSE;
+  *on_left = first + last < title.rcTitleBar.left + title.rcTitleBar.right;
+  return TRUE;
+}
+
 int wmain(int argc, WCHAR** argv) {
   int checks = 0;
   BOOL ok = FALSE;
@@ -130,6 +157,19 @@ int wmain(int argc, WCHAR** argv) {
     if (add) {
       CHECK(GetWindowTextW(GetDlgItem(dialog, CHOOSER_ADD), text, 128) > 0);
       CHECK(wcscmp(text, hebrew ? L"\u05d4\u05d5\u05e1\u05e4\u05ea \u05d7\u05e9\u05d1\u05d5\u05df" : L"Add account") == 0);
+    }
+    /* Hebrew mirrors the layout: buttons swap sides, list rows align to the right and
+     * the caption controls move left, while client coordinates stay unmirrored. */
+    BOOL close_on_left = FALSE;
+    CHECK(CloseButtonOnLeft(dialog, &close_on_left) && close_on_left == hebrew);
+    CHECK((GetWindowLongW(dialog, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) == 0);
+    CHECK(((GetWindowLongW(list, GWL_EXSTYLE) & WS_EX_RIGHT) != 0) == hebrew);
+    CHECK(hebrew ? LeftEdge(cancel_button) < LeftEdge(select_button)
+                 : LeftEdge(select_button) < LeftEdge(cancel_button));
+    if (add) {
+      HWND add_button = GetDlgItem(dialog, CHOOSER_ADD);
+      CHECK(hebrew ? LeftEdge(select_button) < LeftEdge(add_button)
+                   : LeftEdge(add_button) < LeftEdge(select_button));
     }
     CHECK(!IsWindowEnabled(select_button));
     CHECK(Message(list, LB_GETCURSEL, 0, 0, &value) && (LRESULT)value == LB_ERR);
