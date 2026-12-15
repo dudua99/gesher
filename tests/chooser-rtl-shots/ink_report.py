@@ -33,9 +33,11 @@ def ink_bands(path):
 
 
 def main(folder):
-    for path in sorted(pathlib.Path(folder).rglob('*.png')):
+    root = pathlib.Path(folder)
+    for path in sorted(root.rglob('*.png')):
+        name = path.relative_to(root).with_suffix('').as_posix()
         for top, left, right, width in ink_bands(path):
-            print(f'{path.stem:20} y={top:4} ink x={left:4}..{right:4} of {width}')
+            print(f'{name:34} y={top:4} ink x={left:4}..{right:4} of {width}')
 
 
 if __name__ == '__main__':

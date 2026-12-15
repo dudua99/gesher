@@ -89,6 +89,14 @@ jobs:
           python check_rtl_shots.py shots\before | Tee-Object -FilePath shots\rtl-check.txt -Append
           "before check exit code: $LASTEXITCODE" | Tee-Object -FilePath shots\rtl-check.txt -Append
           exit 0
+      - name: Right-to-left check of the screen copies (report only)
+        shell: pwsh
+        run: |
+          foreach ($label in 'before', 'after') {
+            "$label, copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt -Append
+            python check_rtl_shots.py "shots\$label-screen" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          }
+          exit 0
       - name: Right-to-left check of "after" (gates publishing)
         id: rtl
         shell: pwsh

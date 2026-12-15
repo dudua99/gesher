@@ -3,8 +3,9 @@
 #
 # Builds <Tree>'s compat/credentials/account_crypto.c (which includes the chooser
 # dialog) as a DLL for a HotSpot JVM, opens it through SystemServer.java and captures
-# it with capture_chooser.exe. Writes <Out>/<en|he>-<Label>-<account|intent>.png and a
-# .log beside each with the capture tool's layout facts.
+# it with capture_chooser.exe. Writes <Out>/<en|he>-<Label>-<account|intent>.png
+# (PrintWindow) with a .log beside each holding the capture tool's layout facts, and the
+# same name under <Out>-screen copied from the screen, as the user sees the dialog.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Tree,
@@ -19,7 +20,8 @@ Add-Type -AssemblyName System.Drawing
 
 $Tree = (Resolve-Path -LiteralPath $Tree).Path
 $work = Join-Path $env:RUNNER_TEMP "chooser-$Label"
-New-Item -ItemType Directory -Force -Path $work, $Out | Out-Null
+$screenOut = "$Out-screen"
+New-Item -ItemType Directory -Force -Path $work, $Out, $screenOut | Out-Null
 
 function Build-ChooserLibrary {
     $library = Join-Path $work 'chooser.dll'
@@ -55,7 +57,8 @@ function Take-Shot([string] $library, [string] $classes, [string] $locale, [stri
         -ArgumentList @('-cp', "`"$classes`"", 'com.gesher.server.SystemServer', "`"$library`"", $scene) `
         -RedirectStandardOutput "$log.java" -RedirectStandardError "$log.err"
     $bmp = Join-Path $work "$name.bmp"
-    $capture = & $CaptureExe $java.Id $bmp
+    $screenBmp = Join-Path $work "$name-screen.bmp"
+    $capture = & $CaptureExe $java.Id $bmp $screenBmp
     $captureExit = $LASTEXITCODE
     if (-not $java.WaitForExit(30000)) { $java.Kill(); throw "$name did not close after Cancel" }
     $lines = @($capture) + @(Get-Content "$log.java") + @(Get-Content "$log.err")
@@ -64,6 +67,7 @@ function Take-Shot([string] $library, [string] $classes, [string] $locale, [stri
     $lines | ForEach-Object { Write-Host "  $name | $_" }
     if ($captureExit -ne 0) { throw "Capturing $name failed ($captureExit)" }
     Save-Png $bmp (Join-Path $Out "$name.png")
+    Save-Png $screenBmp (Join-Path $screenOut "$name.png")
     Write-Host "shot $name.png"
 }
 

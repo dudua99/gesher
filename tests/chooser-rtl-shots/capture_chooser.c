@@ -3,7 +3,7 @@
  * Captures the account or intent chooser dialog of one process with PrintWindow, then
  * cancels it. Fork-only UI review harness (.github/workflows/chooser-rtl-shots.yml).
  *
- * Usage: capture_chooser.exe <pid> <out.bmp>
+ * Usage: capture_chooser.exe <pid> <printwindow.bmp> <screen.bmp>
  * Prints the dialog's rows and every window's text (as \u escapes, so the log needs no
  * code page), position and right-to-left styles, and where DWM draws the caption buttons.
  * Exit 0: captured; 2: the process ended without a dialog.
@@ -120,8 +120,23 @@ static void PrintLayout(HWND dialog) {
   PrintCaptionButtons(dialog);
 }
 
-/* A 32-bit top-down BMP of the whole dialog, title bar included. */
-static BOOL SaveWindow(HWND window, const WCHAR* path) {
+static BOOL WriteBmp(const WCHAR* path, const BITMAPINFOHEADER* header, const void* pixels) {
+  const DWORD bytes = (DWORD)header->biWidth * (DWORD)(-header->biHeight) * 4;
+  BITMAPFILEHEADER file = {0x4d42, (DWORD)(sizeof(file) + sizeof(*header)) + bytes, 0, 0,
+                           (DWORD)(sizeof(file) + sizeof(*header))};
+  HANDLE out = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (out == INVALID_HANDLE_VALUE) return FALSE;
+  DWORD written = 0;
+  const BOOL saved = WriteFile(out, &file, (DWORD)sizeof(file), &written, NULL)
+                     && WriteFile(out, header, (DWORD)sizeof(*header), &written, NULL)
+                     && WriteFile(out, pixels, bytes, &written, NULL) && written == bytes;
+  CloseHandle(out);
+  return saved;
+}
+
+/* A 32-bit top-down BMP of the whole dialog, title bar included: with PrintWindow when
+ * from_screen is FALSE, else copied from the screen as the user sees it. */
+static BOOL SaveWindow(HWND window, const WCHAR* path, BOOL from_screen) {
   RECT bounds;
   if (!GetWindowRect(window, &bounds)) return FALSE;
   const LONG width = bounds.right - bounds.left, height = bounds.bottom - bounds.top;
@@ -133,19 +148,12 @@ static BOOL SaveWindow(HWND window, const WCHAR* path) {
   BOOL saved = FALSE;
   if (memory != NULL && bitmap != NULL) {
     HGDIOBJ previous = SelectObject(memory, bitmap);
-    if (PrintWindow(window, memory, PW_RENDERFULLCONTENT)) {
+    const BOOL drawn = from_screen
+        ? BitBlt(memory, 0, 0, width, height, screen, bounds.left, bounds.top, SRCCOPY)
+        : PrintWindow(window, memory, PW_RENDERFULLCONTENT);
+    if (drawn) {
       GdiFlush();
-      const DWORD bytes = (DWORD)width * (DWORD)height * 4;
-      BITMAPFILEHEADER file = {0x4d42, (DWORD)(sizeof(file) + sizeof(header)) + bytes, 0, 0,
-                               (DWORD)(sizeof(file) + sizeof(header))};
-      HANDLE out = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-      DWORD written = 0;
-      if (out != INVALID_HANDLE_VALUE) {
-        saved = WriteFile(out, &file, (DWORD)sizeof(file), &written, NULL)
-                && WriteFile(out, &header, (DWORD)sizeof(header), &written, NULL)
-                && WriteFile(out, pixels, bytes, &written, NULL) && written == bytes;
-        CloseHandle(out);
-      }
+      saved = WriteBmp(path, &header, pixels);
     }
     SelectObject(memory, previous);
   }
@@ -156,8 +164,8 @@ static BOOL SaveWindow(HWND window, const WCHAR* path) {
 }
 
 int wmain(int argc, WCHAR** argv) {
-  if (argc != 3) {
-    fprintf(stderr, "usage: capture_chooser <pid> <out.bmp>\n");
+  if (argc != 4) {
+    fprintf(stderr, "usage: capture_chooser <pid> <printwindow.bmp> <screen.bmp>\n");
     return 1;
   }
   const DWORD pid = (DWORD)wcstoul(argv[1], NULL, 10);
@@ -176,10 +184,14 @@ int wmain(int argc, WCHAR** argv) {
   Sleep(700);
   PrintRows(dialog);
   PrintLayout(dialog);
-  const BOOL saved = SaveWindow(dialog, argv[2]);
+  /* The screen copy shows what the user sees only while nothing covers the dialog. */
+  SetForegroundWindow(dialog);
+  BringWindowToTop(dialog);
+  Sleep(300);
+  const BOOL saved = SaveWindow(dialog, argv[2], FALSE) && SaveWindow(dialog, argv[3], TRUE);
   PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), 0);
   if (!saved) {
-    fprintf(stderr, "PrintWindow capture failed (%lu)\n", GetLastError());
+    fprintf(stderr, "capture failed (%lu)\n", GetLastError());
     return 1;
   }
   printf("captured\n");
