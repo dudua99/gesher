@@ -5,14 +5,14 @@
  *
  * Usage: capture_chooser.exe <pid> <out.bmp>
  * Prints the dialog's rows and every window's text (as \u escapes, so the log needs no
- * code page), position and right-to-left styles, and on which side of the caption the
- * dialog's own hit testing reports the Close button.
+ * code page), position and right-to-left styles, and where DWM draws the caption buttons.
  * Exit 0: captured; 2: the process ended without a dialog.
  */
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #include <stdio.h>
 #include <wchar.h>
 
@@ -96,31 +96,20 @@ static BOOL CALLBACK PrintChild(HWND child, LPARAM dialog) {
   return TRUE;
 }
 
-/* Where WM_NCHITTEST answers HTCLOSE along the middle of the title bar. */
-static void PrintCloseButton(HWND dialog) {
-  TITLEBARINFO title;
-  ZeroMemory(&title, sizeof(title));
-  title.cbSize = sizeof(title);
-  if (!GetTitleBarInfo(dialog, &title)) {
-    printf("caption close: no title bar\n");
+/* Where DWM draws the caption buttons. A program's own WM_NCHITTEST does not follow
+ * DWMWA_NONCLIENT_RTL_LAYOUT, while real clicks on the drawn buttons do. */
+static void PrintCaptionButtons(HWND dialog) {
+  RECT buttons = {0, 0, 0, 0}, window;
+  const HRESULT result = DwmGetWindowAttribute(dialog, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons,
+                                               (DWORD)sizeof(buttons));
+  if (FAILED(result) || !GetWindowRect(dialog, &window)) {
+    printf("caption buttons: unknown (0x%08lx)\n", (unsigned long)result);
     return;
   }
-  const LONG y = (title.rcTitleBar.top + title.rcTitleBar.bottom) / 2;
-  LONG first = -1, last = -1;
-  for (LONG x = title.rcTitleBar.left; x < title.rcTitleBar.right; ++x) {
-    const LPARAM point = MAKELPARAM((WORD)(SHORT)x, (WORD)(SHORT)y);
-    if (SendMessageW(dialog, WM_NCHITTEST, 0, point) != HTCLOSE) continue;
-    if (first < 0) first = x;
-    last = x;
-  }
-  if (first < 0) {
-    printf("caption close: not found\n");
-    return;
-  }
-  const BOOL left = first + last < title.rcTitleBar.left + title.rcTitleBar.right;
-  printf("caption close: %s x=%ld..%ld of width %ld\n", left ? "left" : "right",
-         first - title.rcTitleBar.left, last - title.rcTitleBar.left,
-         title.rcTitleBar.right - title.rcTitleBar.left);
+  const LONG width = window.right - window.left;
+  const BOOL left = buttons.left + buttons.right < width;
+  printf("caption buttons: %s x=%ld..%ld of width %ld\n", left ? "left" : "right",
+         buttons.left, buttons.right, width);
 }
 
 /* The dialog's own strings and right-to-left styles, so the log shows which language
@@ -128,7 +117,7 @@ static void PrintCloseButton(HWND dialog) {
 static void PrintLayout(HWND dialog) {
   PrintWindowFacts(dialog, dialog, "dialog");
   EnumChildWindows(dialog, PrintChild, (LPARAM)dialog);
-  PrintCloseButton(dialog);
+  PrintCaptionButtons(dialog);
 }
 
 /* A 32-bit top-down BMP of the whole dialog, title bar included. */

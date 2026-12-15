@@ -56,9 +56,9 @@ jobs:
       - name: Build the capture tool (MSVC /W4 /WX and llvm-mingw -Werror)
         shell: pwsh
         run: |
-          cl /nologo /W4 /WX after\tests\chooser-rtl-shots\capture_chooser.c /Fe:capture_chooser.exe user32.lib gdi32.lib
+          cl /nologo /W4 /WX after\tests\chooser-rtl-shots\capture_chooser.c /Fe:capture_chooser.exe user32.lib gdi32.lib dwmapi.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:MINGW_BIN\x86_64-w64-mingw32-clang.exe" -municode -std=c11 -Wall -Wextra -Wshadow -Wconversion -Werror after\tests\chooser-rtl-shots\capture_chooser.c -o capture_chooser_mingw.exe -luser32 -lgdi32
+          & "$env:MINGW_BIN\x86_64-w64-mingw32-clang.exe" -municode -std=c11 -Wall -Wextra -Wshadow -Wconversion -Werror after\tests\chooser-rtl-shots\capture_chooser.c -o capture_chooser_mingw.exe -luser32 -lgdi32 -ldwmapi
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile the changed chooser natives with MSVC /W4 /WX (report only)
         # Production builds account_crypto.c with llvm-mingw only; this records whether
@@ -79,6 +79,9 @@ jobs:
         run: |
           git -C after fetch --quiet --depth 1 origin ci/control-center-781-runner
           git -C after show FETCH_HEAD:tools/control-center-runner/check_rtl_shots.py | Set-Content -Encoding UTF8 check_rtl_shots.py
+      - name: Where each shot has ink (report only)
+        shell: pwsh
+        run: python after\tests\chooser-rtl-shots\ink_report.py shots | Tee-Object -FilePath shots\ink-report.txt
       - name: Right-to-left check of "before" (expected to fail; reported, not gated)
         shell: pwsh
         run: |
