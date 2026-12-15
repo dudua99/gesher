@@ -65,7 +65,7 @@ int wmain(int argc, WCHAR** argv) {
   BOOL finished = FALSE;
   DWORD exit_code = 0;
   WCHAR name[80];
-  LARGE_INTEGER length;
+  LARGE_INTEGER length = {0};
   DWORD read = 0;
   DWORD_PTR value = 0;
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "account chooser fixture failed at line %d\n", __LINE__); goto cleanup; } ++checks; } while (0)
