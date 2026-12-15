@@ -93,7 +93,8 @@ left, and the package line stays on the left.
 
 ### How the caption is checked, and two findings about DWMWA_NONCLIENT_RTL_LAYOUT
 
-Probes on `windows-2022` showed:
+Probes on `windows-2022` (fork branch `ci/chooser-rtl-probe`, runs 49568220139,
+49568569439 and 49568991573) showed:
 
 1. The dialog's own `WM_NCHITTEST`, sent by a program, still answers `HTCLOSE` on the
    right after `DWMWA_NONCLIENT_RTL_LAYOUT` is set, although DWM draws the buttons on the
@@ -112,9 +113,24 @@ Probes on `windows-2022` showed:
 
 ## Validation
 
-- Test first: `ci/chooser-rtl-test-only` (the test commits without the fix), ci run
-  RUN_TESTONLY: RESULT_TESTONLY.
-- This branch: ci run RUN_FIX: RESULT_FIX.
+- Test first: `ci/chooser-rtl-test-only` (the test commits without the fix, head
+  40f696e48), ci run https://github.com/dudua99/gesher/actions/runs/49574481796, which
+  fails as expected. On windows-2022 and windows-2025, in both the test-compilation and
+  test-contracts tracks, the en-US runner passes all 16 modes
+  (`AccountChooserNative all 16 account/intent modes passed`). The he-IL runner stops at
+  the first dialog mode with `account chooser fixture failed at line 157` (the
+  caption-side check, the first new check), then
+  `FAIL  Native account chooser regression failed: he-IL`. windows-host-contracts passes
+  there, including the new MSVC compile of the fixture.
+- This branch (head 0431df715): ci run
+  https://github.com/dudua99/gesher/actions/runs/49574488282, success. Both locales print
+  `AccountChooserNative all 16 account/intent modes passed`, then
+  `PASS  native account chooser Hebrew/English private-desktop JNI and role integration`.
+- Earlier runs of the first test version (49565887681, 49565998854, and 49569323493,
+  49569328679) were cancelled or superseded. The first caption check used
+  `WM_NCHITTEST`, which does not follow the DWM attribute (see above). Adding the MSVC
+  compile also exposed C4701 in the fixture's existing cleanup path: MSVC cannot see that
+  `length` is set whenever `buffer` is. Commit 0431df715 initializes it.
 - Shots: run 49571703000, success. The after Hebrew shots pass the RTL check (table
   above).
 - MSVC: `cl /std:c11 /W4 /WX` compiles `account_crypto.c`, including the changed
