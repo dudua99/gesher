@@ -1,8 +1,9 @@
 """Reports where each screenshot has ink, band by band, without anyone opening it.
 
-For every PNG under the given folder, splits the image into 12-pixel horizontal bands
-and prints, for each band with ink, the leftmost and rightmost ink column. Ink is a
-pixel at least 60 grey levels away from the band's most common grey level. Comparing
+For every PNG under the given folder, drops the 8-pixel invisible frame border on each
+side, splits the rest into 12-pixel horizontal bands and prints, for each band with
+ink, the leftmost and rightmost ink column (in the cropped image). Ink is a pixel at
+least 60 grey levels away from the band's most common grey level. Comparing
 an English and a Hebrew shot's lines shows which elements changed sides.
 
 Usage: python ink_report.py <shots folder>
@@ -15,10 +16,12 @@ from PIL import Image, ImageOps
 
 BAND = 12
 CONTRAST = 60
+BORDER = 8  # the dialog's invisible resize border, captured on the left, right and bottom
 
 
 def ink_bands(path):
     image = ImageOps.grayscale(Image.open(path))
+    image = image.crop((BORDER, 0, image.width - BORDER, image.height - BORDER))
     width, height = image.size
     pixels = image.load()
     for top in range(0, height, BAND):
