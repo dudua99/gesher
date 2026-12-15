@@ -74,3 +74,5 @@ $classes = Build-Driver
 foreach ($locale in 'en-US', 'he-IL') {
     foreach ($scene in 'two', 'only') { Take-Shot $library $classes $locale $scene }
 }
+# A no-dialog scene leaves capture_chooser's exit code 2 behind; every failure has thrown.
+exit 0
