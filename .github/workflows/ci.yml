@@ -332,7 +332,7 @@ jobs:
         shell: pwsh
         run: |
           $test = 'tests\devices\camera_broker'
-          cl /nologo /std:c++17 /EHsc /W4 /WX /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /I "$test\standins" /I compat\posix\include "$test\camera_broker_rates_test.cc" "$test\guest_side.cc" "$test\host_side.cc" /Fe:camera-broker-rates-test.exe
+          cl /nologo /std:c++17 /EHsc /W4 /WX /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /I "$test\standins" "$test\camera_broker_rates_test.cc" "$test\guest_side.cc" "$test\host_side.cc" /Fe:camera-broker-rates-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Camera broker rates test compilation failed' }
           & .\camera-broker-rates-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Camera broker rates checks failed' }

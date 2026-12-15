@@ -56,7 +56,6 @@ def compile_command(cxx: str, tree: Path, binary: Path, sanitize: bool) -> list[
     command = shlex.split(cxx) + [
         "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-pthread",
         f"-I{test / 'posix_win32'}", f"-I{test / 'standins'}",
-        f"-I{tree / 'compat/posix/include'}",
     ]
     if sanitize:
         command += ["-fsanitize=address,undefined", "-fno-sanitize-recover=all",
