@@ -325,13 +325,17 @@ here with the pinned llvm-mingw 20261006 (`x86_64-w64-mingw32-clang++ -Wall -Wex
 flags), and `filesystem_desktop_host.cc` passes `-fsyntax-only` with `-Wall -Wextra
 -Werror`. It cannot run here (no Windows). CI: see below.
 
-**Windows CI** (`ci.yml`, dispatched on `dd07fe6e4`): CI_RESULTS
+**Windows CI** (`ci.yml`, run 49573601220 on `fa18130d9`): green on windows-2022 and
+windows-2025 (87 jobs succeeded, 8 skipped). In `windows-host-contracts`, the host test above
+prints `calendar-event PASSED: 29 checks, 0 failures` on both images. In `test-contracts`, the
+services check `mailto/tel/sms/geo resolve and open only through a registered Windows
+handler`, which now expects `UriHandlerIntentTest: calendar Windows .ics app`, passes on both
+images.
 
 ## Not verified
 
-- Nothing ran on Windows from this session: the Windows host test, the services-track
-  case (`UriHandlerIntentTest` calendar case) and the end-to-end probe are for CI and
-  HUMAN_TEST.md.
+- The end-to-end probe (`tests/apps/calendarinsert`): `framework.yml` builds it, but no CI
+  track runs it. HUMAN_TEST.md runs it by hand.
 - `devsvc_natives.cc` and `services_natives.cc` were not compiled here (they need the AOSP
   checkout); the full CI build compiles them.
 - How Outlook and the Windows Calendar app treat the file: that they open it as a new
