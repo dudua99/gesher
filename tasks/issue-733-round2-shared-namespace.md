@@ -34,6 +34,12 @@ commits on the same branch update #862.
   and "The existing protected `LocalPair`, authenticated peer registry and unprotected
   managed-listener collector provide useful infrastructure".
 
+## Resume note (19:15 UTC)
+The first session (17:27) read the code and AOSP sepolicy, then stopped at 17:31 on a usage limit;
+it pushed nothing. Start over from the branch head. The full review and both comments are in
+`tasks/issue-733-review.md` on cloud-notes: read that instead of the upstream API, which this
+environment cannot reach (`add_repo` refuses a second repository named gesher; do not retry it).
+
 ## The work
 1. Before code: read the broker (binderd) socket/listener code, `ManagedBind`, `BoundNameSnapshot`,
    the last-external-capability collection/retirement code, the protected `LocalPair` relay, the
