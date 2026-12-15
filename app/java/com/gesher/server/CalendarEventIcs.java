@@ -214,24 +214,32 @@ final class CalendarEventIcs {
 
     /**
      * RFC 5545 section 3.3.11 TEXT: backslash, semicolon, comma and line breaks escaped.
-     * Other control characters are not allowed in TEXT and are left out.
+     * Other control characters are not allowed in TEXT and are left out, as are unpaired
+     * UTF-16 surrogates, which are no character and have no UTF-8 form.
      */
     static String text(String value) {
         StringBuilder out = new StringBuilder(value.length());
         String lines = value.replace("\r\n", "\n").replace('\r', '\n');
-        for (int i = 0; i < lines.length(); i++) {
-            char c = lines.charAt(i);
+        lines.codePoints().forEach(c -> {
             switch (c) {
                 case '\\' -> out.append("\\\\");
                 case ';' -> out.append("\\;");
                 case ',' -> out.append("\\,");
                 case '\n' -> out.append("\\n");
                 default -> {
-                    if (c == '\t' || (c >= 0x20 && c != 0x7f)) out.append(c);
+                    if (isTextCharacter(c)) out.appendCodePoint(c);
                 }
             }
-        }
+        });
         return out.toString();
+    }
+
+    /** TSAFE-CHAR and the like: tab and anything but controls; whole code points only. */
+    private static boolean isTextCharacter(int codePoint) {
+        if (codePoint == '\t') return true;
+        if (codePoint < 0x20 || codePoint == 0x7f) return false;
+        // codePoints() yields a surrogate only when it is unpaired.
+        return !(codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE);
     }
 
     /**
