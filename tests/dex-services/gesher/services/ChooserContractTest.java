@@ -180,6 +180,9 @@ public final class ChooserContractTest {
             root = record("Root", ownerProcess, "RESUMED");
             set(tasks, "mNextTaskId", 10);
             set(tasks, "mIntentChooserDialog", ui.dialog());
+            // Windows' Share UI is offered only where a test installs its fixture; the
+            // production backend would otherwise depend on the host running the suite.
+            set(tasks, "mWindowsShare", null);
             if (!realBinder) api = (IActivityTaskManager)tasks;
             else {
                 IBinder target = StandIn.of(IActivityTaskManager.class, (IActivityTaskManager)tasks).asBinder();
@@ -781,6 +784,185 @@ public final class ChooserContractTest {
         check(raced.launched(FIRST + ".Share") == null && !raced.access(raced.target1, uri, 1),
                 "Caller retirement during final activity publication escaped the capability check");
     }
+    /** Windows' Share UI at its native boundary; the content and stream access are production. */
+    private static final class Share {
+        final List<Object[]> shown = new CopyOnWriteArrayList<>();
+        final CountDownLatch release = new CountDownLatch(1), ended = new CountDownLatch(1);
+        final AtomicInteger opened = new AtomicInteger();
+        volatile boolean available = true;
+        volatile List<java.io.File> files;
+        volatile String firstFile;
+        static Object object(Object proxy, Method m, Object[] args) {
+            switch (m.getName()) {
+                case "equals": return proxy == args[0];
+                case "hashCode": return System.identityHashCode(proxy);
+                default: return "fixture";
+            }
+        }
+        @SuppressWarnings("unchecked") Object backend() throws Exception {
+            Class<?> api = type("WindowsShare$Backend"), session = type("WindowsShare$Session");
+            return Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, (p, m, args) -> {
+                if (m.getDeclaringClass() == Object.class) return object(p, m, args);
+                if (m.getName().equals("available")) return available;
+                shown.add(args.clone());
+                files = (List<java.io.File>)args[3];
+                if (!files.isEmpty()) firstFile = new String(java.nio.file.Files.readAllBytes(files.get(0).toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                return Proxy.newProxyInstance(session.getClassLoader(), new Class<?>[]{session}, (q, n, a) -> {
+                    if (n.getDeclaringClass() == Object.class) return object(q, n, a);
+                    if (!release.await(5, TimeUnit.SECONDS)) throw new AssertionError("Fixture share was not released");
+                    ended.countDown();
+                    return null;
+                });
+            });
+        }
+        Object streams() throws Exception {
+            Class<?> api = type("WindowsShare$Streams");
+            return Proxy.newProxyInstance(api.getClassLoader(), new Class<?>[]{api}, (p, m, args) -> {
+                if (m.getDeclaringClass() == Object.class) return object(p, m, args);
+                switch (m.getName()) {
+                    case "open": opened.incrementAndGet();
+                        return new java.io.ByteArrayInputStream("shared bytes".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    case "displayName": return "note";
+                    default: return "text/plain";
+                }
+            });
+        }
+        Share install(Harness h, java.io.File root) throws Exception {
+            set(h.tasks, "mWindowsShare", backend()); set(h.tasks, "mShareStreams", streams()); set(h.tasks, "mShareRoot", root);
+            return this;
+        }
+    }
+    private static boolean emptied(java.io.File root) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (System.nanoTime() < deadline) {
+            String[] left = root.list();
+            if (left == null || left.length == 0) return true;
+            Thread.sleep(5);
+        }
+        return false;
+    }
+    private static void windowsShare() throws Exception {
+        java.io.File root = java.nio.file.Files.createTempDirectory("gesher-chooser-share-").toFile();
+        Harness h = new Harness(); Share share = new Share().install(h, root); Receiver receiver = new Receiver();
+        Object broadcasts = get(h.am, "mBroadcasts"); String action = "fixture.chooser.SHARED";
+        h.asOwner(() -> invoke(broadcasts, "registerReceiver", new Class<?>[]{IApplicationThread.class, String.class,
+                IIntentReceiver.class, IntentFilter.class, int.class, String.class, int.class}, h.owner, OWNER, receiver,
+                new IntentFilter(action), PID, null, Context.RECEIVER_NOT_EXPORTED));
+        AtomicReference<IIntentSender> sender = new AtomicReference<>();
+        h.asOwner(() -> sender.set(h.am.getIntentSenderWithFeature(ActivityManager.INTENT_SENDER_BROADCAST,
+                OWNER, null, null, null, 81, new Intent[]{new Intent(action).setPackage(OWNER)}, new String[]{null},
+                PendingIntent.FLAG_MUTABLE, null, 0)));
+        Uri uri = Uri.parse("content://" + OWNER + ".files/shared");
+        Intent target = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Shared text")
+                .putExtra(Intent.EXTRA_SUBJECT, "Subject line").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent request = Intent.createChooser(target, "Share via")
+                .putExtra(Intent.EXTRA_CHOSEN_COMPONENT_INTENT_SENDER, new IntentSender(sender.get()));
+        check(h.start(request) == ActivityManager.START_SUCCESS, "Share chooser was not admitted"); h.ui.displayed();
+        // The row's text is the catalog's (tools/i18n/messages.json) in the system language.
+        String shareRow = com.gesher.app.locale.UiMessages.text("intent_chooser_windows_share",
+                com.gesher.app.locale.SystemLocale.locales().toLanguageTags());
+        check(h.ui.labels.length == 3 && h.ui.labels[2].equals(shareRow),
+                "Windows Share does not follow the Android targets of a callback-bearing SEND chooser");
+        check(share.shown.isEmpty() && share.opened.get() == 0, "A stream was read before the user chose Windows Share");
+        h.ui.choose(2); h.settled();
+        check(share.shown.size() == 1, "Choosing Windows Share did not open it exactly once");
+        Object[] shown = share.shown.get(0);
+        check("Subject line".equals(shown[0]) && "Shared text".equals(shown[1]) && shown[2] == null,
+                "Windows did not receive EXTRA_SUBJECT as title and EXTRA_TEXT as text, or HTML was invented");
+        check(((Integer)shown[4]) == PID, "Windows Share is not owned by the covered application's window");
+        check(share.files.size() == 1 && share.files.get(0).getName().equals("note.txt") && "shared bytes".equals(share.firstFile)
+                && share.opened.get() == 1, "The stream did not reach Windows once, as its bytes under its display name and type");
+        check(h.records().size() == 1 && h.launched(FIRST + ".Share") == null && h.launched(SECOND + ".Share") == null,
+                "Windows Share launched an Android activity");
+        check(!h.access(h.target1, uri, 1) && !h.access(h.target2, uri, 1), "Windows Share granted the stream to an Android app");
+        check(h.owner.results.size() == 1 && h.owner.results.get(0).mResultCode == Activity.RESULT_CANCELED,
+                "The chooser's recipient did not get Android's RESULT_CANCELED exactly once");
+        check(!receiver.received.await(150, TimeUnit.MILLISECONDS) && receiver.calls.get() == 0,
+                "A Windows target was reported as a chosen Android component");
+        check(h.owner.count(ResumeActivityItem.class) == 1 && ((Integer)get(h.root, "chooserCoverCount")) == 0,
+                "Windows Share did not end the chooser's coverage of its caller");
+        check(share.files.get(0).exists(), "The copy was removed while Windows may still read it");
+        share.release.countDown();
+        check(share.ended.await(3, TimeUnit.SECONDS) && emptied(root), "Windows' release did not remove the copies");
+
+        // The sender's access is checked before any read: here it holds no grant.
+        Harness denied = new Harness(); Share refused = new Share().install(denied, root);
+        Uri foreign = Uri.parse("content://" + FIRST + ".files/private");
+        denied.start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, foreign), "Share")); denied.ui.displayed();
+        denied.ui.choose(denied.ui.labels.length - 1); denied.settled();
+        check(refused.shown.isEmpty() && refused.opened.get() == 0 && emptied(root),
+                "A stream the sender cannot delegate reached Windows");
+        check(denied.owner.results.size() == 1 && denied.owner.results.get(0).mResultCode == Activity.RESULT_CANCELED,
+                "A refused Windows Share did not end the chooser as canceled");
+
+        // Without FLAG_GRANT_READ_URI_PERMISSION on the prepared target an Android row would
+        // not receive the stream either, so Windows does not. The framework's SEND migration
+        // decides whether it adds the flag; the sender's own URI is otherwise delegable.
+        Intent ungranted = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri);
+        Intent migrated = new Intent(ungranted);
+        migrated.migrateExtraStreamToClipData(new ContextWrapper(null) {
+            @Override public android.content.pm.ApplicationInfo getApplicationInfo() {
+                android.content.pm.ApplicationInfo info = new android.content.pm.ApplicationInfo();
+                info.packageName = OWNER;
+                return info;
+            }
+            @Override public String getPackageName() { return OWNER; }
+        });
+        boolean frameworkGrants = (migrated.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0;
+        Harness implicit = new Harness(); Share implicitShare = new Share().install(implicit, root);
+        implicit.start(Intent.createChooser(ungranted, "Implicit")); implicit.ui.displayed();
+        implicit.ui.choose(implicit.ui.labels.length - 1); implicit.settled();
+        check(implicitShare.shown.size() == (frameworkGrants ? 1 : 0) && implicitShare.opened.get() == (frameworkGrants ? 1 : 0),
+                "Windows Share did not follow the framework's implicit SEND grant decision");
+        implicitShare.release.countDown();
+        check(emptied(root), "An implicit-grant share left copies behind");
+
+        // Content Windows cannot carry faithfully is not offered rather than altered.
+        Harness offers = new Harness(); Share none = new Share().install(offers, root);
+        offers.start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_STREAM, Uri.parse("file:///data/data/" + OWNER + "/secret.txt")), "File"));
+        offers.ui.displayed();
+        check(offers.ui.labels.length == 2, "A file:// stream was offered to Windows");
+        offers.ui.choose(-1); offers.settled();
+        Intent several = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/plain")
+                .putCharSequenceArrayListExtra(Intent.EXTRA_TEXT, new ArrayList<>(List.of("one", "two")));
+        check(offers.start(Intent.createChooser(several, "Texts")) == ActivityManager.START_INTENT_NOT_RESOLVED,
+                "Several texts were merged for Windows");
+        check(offers.start(Intent.createChooser(new Intent(Intent.ACTION_VIEW).setType("text/plain"), "View"))
+                == ActivityManager.START_INTENT_NOT_RESOLVED, "A non-SEND target offered Windows Share");
+        check(none.shown.isEmpty() && none.opened.get() == 0, "Unoffered content reached Windows");
+        Harness empty = new Harness(); Share nothing = new Share().install(empty, root);
+        empty.start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain"), "Empty"));
+        empty.ui.displayed();
+        check(empty.ui.labels.length == 2, "A share without content offered Windows Share");
+        empty.ui.choose(-1); empty.settled();
+        check(nothing.shown.isEmpty(), "Empty content reached Windows");
+
+        Harness unavailable = new Harness(); Share off = new Share().install(unavailable, root); off.available = false;
+        unavailable.start(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, "t"), "Off")); unavailable.ui.displayed();
+        check(unavailable.ui.labels.length == 2, "An unavailable Windows Share was offered");
+        unavailable.ui.choose(-1); unavailable.settled();
+
+        // As the only choice it opens without the chooser dialog, like any single choice.
+        Harness only = new Harness(); Share single = new Share().install(only, root);
+        Intent alone = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "only"), "Only")
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, new ComponentName[]{
+                        new ComponentName(FIRST, FIRST + ".Share"), new ComponentName(SECOND, SECOND + ".Share")});
+        check(only.start(alone) == ActivityManager.START_SUCCESS, "Windows Share as the only choice was not admitted");
+        only.settled();
+        check(only.ui.shown.getCount() == 1 && single.shown.size() == 1 && "Only".equals(single.shown.get(0)[0])
+                && "only".equals(single.shown.get(0)[1]) && single.files.isEmpty(),
+                "The single Windows Share choice did not open directly with the chooser title and text");
+        check(only.owner.results.size() == 1 && only.owner.results.get(0).mResultCode == Activity.RESULT_CANCELED,
+                "The single-choice share did not end the chooser as Android does");
+        single.release.countDown();
+        check(single.ended.await(3, TimeUnit.SECONDS), "The single-choice share was never released");
+        root.delete();
+    }
     @SuppressWarnings("unchecked")
     private static void idleOwnership() throws Exception {
         for (String mode : List.of("cancel", "no-poll", "open-failure", "exception", "linkage", "process", "caller-code", "accept")) {
@@ -918,7 +1100,7 @@ public final class ChooserContractTest {
         realBinder = binder; checks = 0;
         idleOwnership(); detachedOverlap(); explicitTaskSelection();
         validation(); parcelledSharePreparation(); selectionAndGrants(); cancellation(); initialsAndSingle(); sharedUid(); selectors(); providerTypes();
-        retirement(); flagsAndSuspension(); callback();
+        retirement(); flagsAndSuspension(); callback(); windowsShare();
         return checks;
     }
     public static void main(String[] args) throws Exception {
