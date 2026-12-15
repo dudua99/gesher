@@ -49,3 +49,16 @@ A concrete redesign should:
 The existing protected `LocalPair`, authenticated peer registry and unprotected managed-listener collector provide useful infrastructure, but joining these safely is substantial feature work, not a narrow correction. The current PR remains blocked; the three published bug fixes are partial progress only. Please redesign the central namespace/lifetime mechanism before requesting approval again. No merge/runner settings have been changed.
 
 
+
+## Comment by palmoni5, 2026-12-15T20:14:42Z (answer to our design questions; copied verbatim)
+
+Contract follow-up against the repository's pinned `android-16.0.0_r4`: a shared namespace must not turn into a UID-only connection policy.
+
+- [The MLS stream constraint](https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-16.0.0_r4/private/mls#35) requires matching security levels unless a trusted subject exemption applies.
+- [seapp_contexts](https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-16.0.0_r4/private/seapp_contexts#215) derives ordinary app levels from both app and user for target SDK 28+, while older targets use user levels. It also distinguishes security domains; matching levels alone do not grant a connection.
+- [The domain self-connect rule](https://android.googlesource.com/platform/system/sepolicy/+/refs/tags/android-16.0.0_r4/private/domain.te#28) operates on a security domain, not a Linux UID. Likewise, the system server's MLS exemption is not itself a blanket type-enforcement permission to connect to every app.
+
+Consequently, the earlier design sketch's “same UID or system; optionally all legacy apps” must not be treated as a verified Android permission matrix. Broker-authenticated launch policy needs enough trusted identity information, and the connection matrix needs verification of both rule layers, including cross-domain legacy and system cases. Guest environment variables cannot supply this authority.
+
+The current per-app namespace remains a merge blocker under the maintainer's explicit shared-namespace decision. CI success does not resolve it; this note adds contract evidence, not an approval or a claim that the redesign is implemented.
+

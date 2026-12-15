@@ -4,7 +4,39 @@ Read RULES.md first. This continues PR gesher-runtime/gesher#862 (branch `feat/p
 on the fork; the PR's head is the fork branch). Do NOT open a new PR and do not force-push: new
 commits on the same branch update #862.
 
-## Where it stands (2026-12-15 17:30 UTC)
+## Round 2b (2026-12-15 20:30 UTC): the maintainer answered; now implement
+The previous session wrote `DESIGN.md` (`notes/abstract-unix-pr` `66ecb0b`) and stopped on three
+questions, which the owner posted on #862. palmoni5 answered at 20:14 (verbatim at the end of
+`tasks/issue-733-review.md`):
+- **Q1 is decided: the full Android rule, not UID-only.** A connection needs BOTH layers: the
+  type-enforcement rule on the security domain (`domain.te` self `connectto`, plus any explicit
+  cross-domain `connectto` allows that apply to domains Gesher can have) AND the MLS level
+  constraint (`private/mls`, with the `mlstrustedsubject` exemption only where it really applies;
+  it is not a TE permission). Levels and domains come from `seapp_contexts` (target SDK, priv/
+  platform/GMS class, isolated, user). "Broker-authenticated launch policy needs enough trusted
+  identity information"; guest environment variables can never supply it.
+- So: carry the trusted inputs (target SDK, app class: priv-app / platform seinfo / GMS /
+  isolated, shared UID, Android user) from the launcher and the protected authority into
+  `peer::Registry::Enroll` and `ProtectedPeers::Register` (from the installed package's parsed
+  manifest and Gesher's own package policy, never from the guest). Do this as its own structural
+  commit(s) inside #862, before the namespace change (RFC #713 commit structure), unless it is too
+  large; then stop and say so in the report with a proposed split.
+- Compute (domain, level) exactly as `seapp_contexts` for every class Gesher can launch, and the
+  connect decision from both layers. Tests: a table-driven host test covering, at least: same app;
+  `sharedUserId` apps (same and different target-SDK domains); two apps both targeting 26-27 (allowed);
+  both < 26 (allowed); 26-27 vs < 26 (denied, domains differ); 28+ vs anything else (denied);
+  priv-app / platform / GMS pairs that Gesher can actually produce; system_server and other system
+  roles in both directions (decide from the TE rules, quote them); isolated processes. Quote the
+  sepolicy lines per row (AOSP `android-16.0.0_r4`, GitHub mirror).
+- **Q2 and Q3 were not answered.** Q3: use EACCES (Android's result for a denied `connectto`).
+  Q2 (no authenticated identity, e.g. dalvikvm run directly by CI tracks): do not invent an Android
+  domain for them. Keep them in one "unauthenticated" class that can never connect to or from an
+  authenticated app, check which CI tracks depend on it (the round-1 LocalSocket framework check),
+  and list this explicitly in PR_BODY as a Gesher-specific choice for non-app callers, with the
+  alternative (deny) and its cost.
+- Update `DESIGN.md` first with the full matrix and push it, then the code.
+
+## Where it stood (2026-12-15 17:30 UTC)
 - Branch head `2d8e46a7f` = our 8 commits + maintainer palmoni5's commit
   "Fix frozen abstract socket identity and public endpoint names" (frozen launch identity, public
   abstract name on accepted sockets, no stale `abstract_peer` after a refused connect). Keep it.
@@ -35,7 +67,7 @@ commits on the same branch update #862.
   managed-listener collector provide useful infrastructure".
 
 ## Resume note (19:15 UTC)
-The first session (17:27) read the code and AOSP sepolicy, then stopped at 17:31 on a usage limit;
+(Historical, see Round 2b above.) The first session (17:27) read the code, then stopped at 17:31 on a usage limit;
 it pushed nothing. Start over from the branch head. The full review and both comments are in
 `tasks/issue-733-review.md` on cloud-notes: read that instead of the upstream API, which this
 environment cannot reach (`add_repo` refuses a second repository named gesher; do not retry it).
