@@ -1257,7 +1257,7 @@ jobs:
         if: matrix.group == 'java'
         run: python3 tools/test_native_library_paths.py --java-home "$JAVA_HOME"
 
-      - name: Windows mailto/tel/sms/geo handler and calendar insert intent contracts (AOSP android-16 Intent and IntentFilter)
+      - name: Windows mailto/tel/sms/geo handler intent contracts (AOSP android-16 Intent and IntentFilter)
         if: matrix.group == 'java'
         run: python3 tools/test_uri_handler_contracts.py --java-home "$JAVA_HOME"
       - name: Caption style contracts (AOSP android-16 Settings.Secure and CaptionStyle)
