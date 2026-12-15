@@ -842,7 +842,30 @@ public final class ChooserContractTest {
         }
         return false;
     }
+    /**
+     * Test-only: Main.bootstrap installs Android's MIME map in production processes, and
+     * this harness does not run it. libcore's minimal stand-in names text/plain "text",
+     * Android's map "txt", so the Windows file names are checked under Android's map (or,
+     * on a host JVM without the framework's resources, a map with just that entry).
+     */
     private static void windowsShare() throws Exception {
+        libcore.content.type.MimeMap previous = libcore.content.type.MimeMap.getDefault();
+        libcore.content.type.MimeMap androidMap;
+        try {
+            androidMap = android.content.type.DefaultMimeMapFactory.create();
+        } catch (RuntimeException missingResources) {
+            androidMap = libcore.content.type.MimeMap.builder().addMimeMapping("text/plain", "txt").build();
+        }
+        libcore.content.type.MimeMap fixture = androidMap;
+        libcore.content.type.MimeMap.setDefaultSupplier(() -> fixture);
+        try {
+            windowsShareContracts();
+        } finally {
+            libcore.content.type.MimeMap.setDefaultSupplier(() -> previous);
+        }
+    }
+
+    private static void windowsShareContracts() throws Exception {
         java.io.File root = java.nio.file.Files.createTempDirectory("gesher-chooser-share-").toFile();
         Harness h = new Harness(); Share share = new Share().install(h, root); Receiver receiver = new Receiver();
         Object broadcasts = get(h.am, "mBroadcasts"); String action = "fixture.chooser.SHARED";
