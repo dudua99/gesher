@@ -514,8 +514,13 @@ try {
   CameraTestCheck 'protected Gesher device' $protectedOut $protectedCode
   # The check above skips the backend line when the app's own log is not in the output;
   # here the open's line is required, with the duration the host's capture ran at.
-  DevCheck 'devices: camera (protected Gesher device): the broker reports the configured frame duration at open' $protectedOut @(
-    ,@('camera: opened gesher-test at 640x480 through ', '; frame duration 33333334 ns')) $protectedCode 'protected camera'
+  $durationName = 'devices: camera (protected Gesher device): the broker reports the configured frame duration at open'
+  if ($protectedCode -eq 0 -and $protectedOut -match 'camera: opened gesher-test at 640x480 through [^\r\n]*; frame duration 33333334 ns') {
+    Write-Host "PASS  $durationName"
+  } else {
+    Write-Host "FAIL  $durationName (exit $protectedCode; missing the configured duration on the 640x480 open line)"
+    $script:failed++
+  }
 } finally {
   $null = DevRun "$Dir/dalvikvm.exe" ($launcherDev + 'shutdown') 120
   foreach ($entry in $protectedSaved.GetEnumerator()) {

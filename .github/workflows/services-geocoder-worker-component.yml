@@ -50,7 +50,7 @@ jobs:
             # session-capability checks (#56 C01) and the protected (AppContainer) camera
             # run through the camera broker (#785). Its geocoder implementation and the
             # other nine source pins are unchanged.
-            'tests/windows/tracks/58-devices.ps1' = '036da66d1c30534e85d27e8e0f466052c8244301'
+            'tests/windows/tracks/58-devices.ps1' = 'e7cd505719d016c9c5f28c8824a1fc91d4ead86b'
           }
           foreach ($path in $expected.Keys) {
             $actual = git hash-object $path
