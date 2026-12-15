@@ -94,6 +94,22 @@ public final class DesktopFiles {
         if (scheme == null || !scheme.matches("[A-Za-z][A-Za-z0-9+.-]{0,63}")) return false;
         return answer(nativeQuery(11, new String[]{scheme}, 0));
     }
+    /** A default app for a file extension (".ics"); desktop_filesystem_wire.h kFileTypeHandler. */
+    static boolean hasFileTypeHandler(String extension) throws IOException {
+        if (extension == null || !extension.matches("\\.[A-Za-z0-9]{1,16}")) return false;
+        return answer(nativeQuery(13, new String[]{extension}, 0));
+    }
+    /**
+     * One message of the desktop bridge carries at most 64 KiB of arguments
+     * (desktop_filesystem_host.inc): an event this long is not carried.
+     */
+    static final int MAX_CALENDAR_EVENT_CHARS = 32000;
+    /** The event opened by the user's .ics app (calendar_event_win.h); kOpenCalendarEvent. */
+    static boolean openCalendarEvent(String ics) throws IOException {
+        if (ics == null || ics.isEmpty() || ics.length() > MAX_CALENDAR_EVENT_CHARS || ics.indexOf('\0') >= 0)
+            return false;
+        return answer(nativeQuery(14, new String[]{ics}, 0));
+    }
     private static boolean answer(String[] values) throws IOException {
         if (values == null || values.length != 1 || !("0".equals(values[0]) || "1".equals(values[0])))
             throw new IOException("Invalid desktop operation result");
