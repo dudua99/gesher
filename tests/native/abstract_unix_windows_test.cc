@@ -188,7 +188,8 @@ bool ReadLine(HANDLE output, std::string* line) {
   line->clear();
   while (ReadFile(output, &c, 1, &read, nullptr) && read == 1) {
     if (c == '\n') return true;
-    *line += c;
+    // The child's stdout is a text-mode pipe: its "\n" arrives as "\r\n".
+    if (c != '\r') *line += c;
   }
   return false;
 }
