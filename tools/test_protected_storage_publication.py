@@ -135,8 +135,10 @@ final class Zygote {
     static int nativeSpawnProtected(String pkg, String process, String path, String digest,
             String signer, String owner, String[] archives, int uid, int sdk, int launchPolicy,
             long sequence, String[] environment) throws IOException {
-        // The actual native boundary: the selected policy value, not a constant, must arrive.
+        // The modeled JNI boundary: the selected policy value, not a constant, must arrive.
         ++policyBoundaryCalls;
+        if (sdk != 35 || sequence != 1L)
+            throw new AssertionError("runtime launch SDK or sequence changed");
         if (launchPolicy != expectedPolicy)
             throw new AssertionError("native admission received launch policy 0x" + Integer.toHexString(launchPolicy)
                     + ", expected 0x" + Integer.toHexString(expectedPolicy));
@@ -247,7 +249,7 @@ public final class ProtectedStoragePublicationHost {
         expectPolicy("a member of another UID does not change the policy", 0x10022, pkg, name, pkg,
                 new ApkPackage(path, "fixture.other", 10002, 25, false));
         ApkPackage legacy = new ApkPackage(path, name, 10001, 0, false);
-        expectPolicy("target SDK 0 launches with its legacy policy", 0x10000, legacy, name, legacy);
+        expectPolicy("manifest SDK 0 is packed as 0x10000 at modeled JNI (separate runtime SDK 35)", 0x10000, legacy, name, legacy);
         expectPolicy("a legacy sharedUserId member gives the launched package the legacy policy", 0x10000, pkg, name,
                 pkg, new ApkPackage(path, "fixture.legacy", 10001, 0, false));
         ApkPackage addon = new ApkPackage(path, name, 10001, 34, true);
@@ -365,6 +367,9 @@ public final class ProtectedStoragePublicationHost {
         check(!Files.exists(legacyFile.resolveSibling("fixture.absent")) && AppSandbox.retirements == retirements + 3,
                 "absent protected removal does not create a policy directory");
         check(Files.readString(sibling).equals("other package snapshot"), "publication and removal leave neighboring legacy snapshots intact");
+        boolean allowLegacy = args.length == 2 && Boolean.parseBoolean(args[1]);
+        if (!allowLegacy && (Zygote.policyBoundaryCalls == 0 || Zygote.policyBoundaryCalls != Zygote.calls))
+            throw new AssertionError("missing launch policy boundary");
         if (Zygote.policyBoundaryCalls > 0) launchPolicySelection(pkg);
         System.out.println("Protected storage publication: " + checks + " checks; host filesystem, explicit APK/resource-index/native boundaries");
     }
@@ -389,17 +394,26 @@ def main() -> None:
     print('production spawn SHA256 ' + hashlib.sha256(spawn.encode()).hexdigest(), flush=True)
     print('production policy methods SHA256 ' + hashlib.sha256(methods.encode()).hexdigest(), flush=True)
     print('production launch policy SHA256 ' + hashlib.sha256(launch_policy.encode()).hexdigest(), flush=True)
-    run(args, spawn, launch_policy, methods, expect_failure=False)
+    run(args, spawn, launch_policy, methods)
     call = 'AndroidLaunchPolicy.of(pm.packages(), pkg, processName)'
     if call in spawn:
         # Mutation controls: a spawn that sends a constant, or drops the policy, must fail
         # the host. The harness is not satisfied by any value the production class did not select.
-        for label, replacement in (('constant ordinary policy', '(1 << 16 | 34)'), ('dropped policy', '0')):
+        mutations = (
+            ('constant ordinary policy', spawn.replace(call, '(1 << 16 | 34)'), 'native admission received launch policy'),
+            ('zero policy', spawn.replace(call, '0'), 'native admission received launch policy'),
+            ('omitted policy argument', spawn.replace(call + ', ', ''), 'missing launch policy boundary'),
+            ('zero runtime SDK', spawn.replace('pkg.uid(), targetSdk,', 'pkg.uid(), 0,'), 'runtime launch SDK or sequence changed'),
+            ('zero sequence', spawn.replace(', startSeq,', ', 0L,'), 'runtime launch SDK or sequence changed'),
+        )
+        for label, mutated, expected_error in mutations:
+            if mutated == spawn:
+                raise SystemExit('mutation control did not change production source: ' + label)
             print('mutation control (' + label + '): expecting the host to fail', flush=True)
-            run(args, spawn.replace(call, replacement), launch_policy, methods, expect_failure=True)
+            run(args, mutated, launch_policy, methods, expected_error=expected_error)
 
 
-def run(args, spawn: str, launch_policy: str, methods: str, expect_failure: bool) -> None:
+def run(args, spawn: str, launch_policy: str, methods: str, expected_error: str | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix='gesher-protected-policy-') as temporary:
         work = Path(temporary)
         sources = {
@@ -438,10 +452,11 @@ final class ExternalStorageAccess {
         subprocess.run([str(args.java_home / 'bin/javac'), '-d', str(work),
                         *[str(work / name) for name in sources]], check=True, timeout=60)
         result = subprocess.run([str(args.java_home / 'bin/java'), '-XX:-UsePerfData', '-cp', str(work),
-                                 'com.gesher.server.ProtectedStoragePublicationHost', str(work / 'data')],
+                                 'com.gesher.server.ProtectedStoragePublicationHost', str(work / 'data'),
+                                 str(bool(args.spawn_source_ref) and expected_error is None).lower()],
                                 capture_output=True, text=True, timeout=60)
-        if expect_failure:
-            if result.returncode == 0 or 'AssertionError' not in result.stderr:
+        if expected_error is not None:
+            if result.returncode == 0 or 'java.lang.AssertionError: ' + expected_error not in result.stderr:
                 raise SystemExit('mutation control was not rejected by the host:\n' + result.stdout + result.stderr)
             print('mutation control rejected: ' + result.stderr.strip().splitlines()[0], flush=True)
             return

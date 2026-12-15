@@ -111,6 +111,7 @@ public final class AndroidLaunchPolicyContracts {
                 "target SDK 0 is a valid policy, distinct from the zero no-policy word");
         check(rejects(() -> AndroidLaunchPolicy.pack(1, -1)), "a negative target SDK is refused");
         check(rejects(() -> AndroidLaunchPolicy.pack(1, 0x10000)), "a target SDK beyond 16 bits is refused");
+        check(rejects(() -> AndroidLaunchPolicy.pack(0, 0)), "class 0 with SDK 0 is refused");
         check(rejects(() -> AndroidLaunchPolicy.pack(4, 34)), "a class Gesher never produces is refused");
         ApkPackage unset = new ApkPackage("example.unset", 10107, 0, false);
         check(AndroidLaunchPolicy.of(List.of(unset), unset, "example.unset") == packed(1, 0),
