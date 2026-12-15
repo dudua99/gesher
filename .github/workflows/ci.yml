@@ -544,7 +544,7 @@ jobs:
       - name: Account chooser fixture compiles with MSVC (it runs in the microg-security track)
         if: ${{ !cancelled() }}
         shell: cmd
-        run: cl /nologo /std:c11 /W4 /WX tests\native\account_chooser_test.c /Fe:account_chooser_test.exe user32.lib
+        run: cl /nologo /std:c11 /W4 /WX tests\native\account_chooser_test.c /Fe:account_chooser_test.exe user32.lib dwmapi.lib
       - name: Real Windows server identity rejects forged lowbox startup role
         if: ${{ !cancelled() }}
         shell: cmd

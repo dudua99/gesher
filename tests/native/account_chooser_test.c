@@ -7,6 +7,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #include <stdio.h>
 #include <wchar.h>
 
@@ -37,24 +38,16 @@ static LONG LeftEdge(HWND window) {
   return bounds.left;
 }
 
-/* Asks the dialog's own hit testing where its Close button is, so the check holds
- * whoever draws the caption. Returns FALSE when no caption point reports HTCLOSE. */
-static BOOL CloseButtonOnLeft(HWND dialog, BOOL* on_left) {
-  TITLEBARINFO title;
-  ZeroMemory(&title, sizeof(title));
-  title.cbSize = sizeof(title);
-  if (!GetTitleBarInfo(dialog, &title) || title.rcTitleBar.right <= title.rcTitleBar.left) return FALSE;
-  const LONG y = (title.rcTitleBar.top + title.rcTitleBar.bottom) / 2;
-  LONG first = -1, last = -1;
-  for (LONG x = title.rcTitleBar.left; x < title.rcTitleBar.right; ++x) {
-    DWORD_PTR hit = HTNOWHERE;
-    if (!Message(dialog, WM_NCHITTEST, 0, MAKELPARAM((SHORT)x, (SHORT)y), &hit)) return FALSE;
-    if ((LRESULT)hit != HTCLOSE) continue;
-    if (first < 0) first = x;
-    last = x;
+/* Asks DWM, which draws the caption, where its buttons are. The dialog's own
+ * WM_NCHITTEST answers for the unmirrored caption even when DWM mirrors it, while
+ * real clicks follow the drawn buttons, so only DWM's bounds show what the user sees. */
+static BOOL CaptionButtonsOnLeft(HWND dialog, BOOL* on_left) {
+  RECT buttons = {0}, window = {0};
+  if (FAILED(DwmGetWindowAttribute(dialog, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof(buttons)))
+      || !GetWindowRect(dialog, &window) || buttons.right <= buttons.left) {
+    return FALSE;
   }
-  if (first < 0) return FALSE;
-  *on_left = first + last < title.rcTitleBar.left + title.rcTitleBar.right;
+  *on_left = buttons.left + buttons.right < window.right - window.left;
   return TRUE;
 }
 
@@ -160,8 +153,8 @@ int wmain(int argc, WCHAR** argv) {
     }
     /* Hebrew mirrors the layout: buttons swap sides, list rows align to the right and
      * the caption controls move left, while client coordinates stay unmirrored. */
-    BOOL close_on_left = FALSE;
-    CHECK(CloseButtonOnLeft(dialog, &close_on_left) && close_on_left == hebrew);
+    BOOL buttons_on_left = FALSE;
+    CHECK(CaptionButtonsOnLeft(dialog, &buttons_on_left) && buttons_on_left == hebrew);
     CHECK((GetWindowLongW(dialog, GWL_EXSTYLE) & WS_EX_LAYOUTRTL) == 0);
     CHECK(((GetWindowLongW(list, GWL_EXSTYLE) & WS_EX_RIGHT) != 0) == hebrew);
     CHECK(hebrew ? LeftEdge(cancel_button) < LeftEdge(select_button)
