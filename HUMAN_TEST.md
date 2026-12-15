@@ -5,6 +5,84 @@ build in WSL. Branch `feat/posix-abstract-unix` (head given in PR_BODY.md).
 This change adds no Gesher UI: there is nothing to screenshot except the probe
 app's own text window, which is test output.
 
+## 0. Round 2 so far: the connect policy and the launch policy (run these first)
+
+Round 2 replaces the per-application files with one shared namespace in the
+broker. This push has the first part only: the Android connect rule (SELinux
+domain + MLS) as a pure policy, and the trusted launch policy carried from the
+package manager into both brokers' peer records. Nothing reads the launch policy
+yet, so applications must behave exactly as before; sections 0.4-0.5 check that.
+Sections 1-4 below still test the round-1 per-application mechanism, which is
+still in the branch until the namespace change lands.
+
+### 0.1 Connect-policy table (MSVC, no install)
+
+In "x64 Native Tools Command Prompt for VS 2022", from the repository root:
+
+    git fetch origin feat/posix-abstract-unix && git checkout feat/posix-abstract-unix
+    cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\android_connect_policy_test.cc /Fe:android-connect-policy-test.exe
+    android-connect-policy-test.exe
+
+Expected: no compiler warnings, no `FAIL` lines, last line
+
+    android connect policy: 110 checks, 0 failures
+
+and `echo %errorlevel%` prints `0`.
+
+### 0.2 Launch policy in the broker's peer record (llvm-mingw in WSL, run on Windows)
+
+In WSL, from the repository root (`$LLVM_MINGW` is the pinned llvm-mingw):
+
+    $LLVM_MINGW/bin/x86_64-w64-mingw32-clang++ -std=c++20 -Wall -Wextra -Werror -static \
+      -DWIN32_LEAN_AND_MEAN -DNOMINMAX -D_WIN32_WINNT=0x0A00 -Icompat/posix/include \
+      tests/native/peer_launch_policy_test.cc -o peer-launch-policy-test.exe -lbcrypt -ladvapi32 -lmincore
+
+Copy `peer-launch-policy-test.exe` to Windows and run it from an ordinary
+(not elevated) Command Prompt. Expected, exactly:
+
+    PASS  an application enrolls with its launch policy
+    PASS  the enrolled peer keeps that launch policy
+    PASS  an application enrolls without a launch policy
+    PASS  a peer enrolled without one has none
+    PASS  a system role cannot be enrolled with an application launch policy
+    PASS  the same system role enrolls without one
+    PASS  the system server carries no launch policy
+    peer launch policy: 0 failures
+
+### 0.3 Protected peer registration (MSVC, no install)
+
+From the same prompt:
+
+    cmake -S probes/binder-protected -B out\binder-protected -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build out\binder-protected
+    ctest --test-dir out\binder-protected --output-on-failure
+
+Expected: `100% tests passed`. `binder_protected_peers` includes
+"reject an application launch policy on a system role" and "the registered peer
+keeps its launch policy"; `binder_protected_bootstrap` sends a registration frame
+with a launch policy.
+
+### 0.4 Launches still work with the new launch wires (installed build)
+
+Build and install Gesher from the branch (section 2). The launcher wire is now
+version 3, the protected runtime spawn wire version 7 and the broker bootstrap
+wire version 5; a stale component would refuse every launch. With the protected
+runtime (the default):
+
+1. Open any installed ordinary app (for example the Aurora Store): it starts.
+2. Open microG settings (`com.google.android.gms`) and the Play Store
+   (`com.android.vending`) if installed: both start.
+3. If an app has the operator sandbox opt-out, open it: it starts.
+4. In `%ProgramData%\Gesher Protected Android\<SID>\logs`, the newest startup
+   log has no `ERROR_INVALID_DATA` (13) or `ERROR_INVALID_PARAMETER` (87) at
+   `launch.register-binder-peer`.
+
+Expected: every app starts as it did before this branch.
+
+### 0.5 Round-1 checks
+
+Sections 1-4 below are unchanged and still apply to this push.
+
 ## 1. Windows host test (no Gesher install needed)
 
 In "x64 Native Tools Command Prompt for VS 2022", from the repository root:

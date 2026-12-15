@@ -1,4 +1,4 @@
-# posix: abstract AF_UNIX names, kept per application
+# posix: one shared abstract AF_UNIX namespace per Gesher environment
 
 Fixes the namespace part of #733. The `gesher-app devtools PACKAGE` bridge from
 the issue's second bullet is a follow-up and is not in this PR.
@@ -53,157 +53,188 @@ unlinks only for `ANDROID_SOCKET_NAMESPACE_RESERVED` and `..._FILESYSTEM` on Lin
 Native SDKs also bind abstract names directly, for single-instance locks and
 local IPC.
 
+**Who may connect: both SELinux layers** (maintainer decision on this PR, 15:40 and
+20:14 UTC). [`private/domain.te:30`](https://github.com/msft-mirror-aosp/platform.system.sepolicy/blob/android-16.0.0_r4/private/domain.te#L30):
+
+```
+allow domain self:unix_stream_socket { create_stream_socket_perms connectto };
+```
+
+No other `connectto` allow in `private/` or `public/` joins two domains Gesher
+produces, so the type-enforcement layer is "same domain".
+[`private/mls:37-38`](https://github.com/msft-mirror-aosp/platform.system.sepolicy/blob/android-16.0.0_r4/private/mls#L35):
+
+```
+mlsconstrain unix_stream_socket { connectto }
+	     (l1 eq l2 or t1 == mlstrustedsubject or t2 == mlstrustedsubject);
+```
+
+Domains and levels come from
+[`private/seapp_contexts`](https://github.com/msft-mirror-aosp/platform.system.sepolicy/blob/android-16.0.0_r4/private/seapp_contexts#L182)
+(lines 182-211: `untrusted_app*` by target SDK, `levelFrom=all` for 28+ and
+`levelFrom=user` below; `priv_app`, `gmscore_app` by `isPrivApp=`/`name=`) and
+libselinux's `set_range_from_level`
+([`android_seapp.c:691-713`](https://github.com/msft-mirror-aosp/platform.external.selinux/blob/android-16.0.0_r4/libselinux/src/android/android_seapp.c#L691)).
+A shared UID's members share one domain: the lowest target SDK and the OR of
+their privileged flags
+([`SharedUserSetting.fixSeInfoLocked`](https://github.com/msft-mirror-aosp/platform.frameworks.base/blob/android-16.0.0_r4/services/core/java/com/android/server/pm/SharedUserSetting.java#L262)).
+A denied `connectto` returns EACCES. The full matrix with the rule for each row
+is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
+
+## Status of this push
+
+**Not ready for approval.** This push is the first part of the redesign the
+review asked for (RFC #713 order: tests, then structure, then behavior):
+
+1. done: the connect decision as a pure policy, with a table test of every row;
+2. done: the trusted launch policy (app class and seinfo target SDK) carried from
+   the package manager into `peer::Registry::Enroll` and `ProtectedPeers::Register`,
+   with no behavior change;
+3. **not yet:** the shared namespace itself (broker registry, relay transport,
+   last-reference release) and the removal of the per-application files. The
+   round-1 per-application mechanism is still in the branch and is still the
+   merge blocker the review names.
+
+Proposed split for the rest, each its own test-then-change pair on this branch:
+(a) the broker `AbstractNames` registry with bind/connect/EACCES over the existing
+unprotected managed listener path and the unauthenticated class; (b) the protected
+runtime through the local relay (`CreateLocalPair`, listener backlog, readiness);
+(c) last-reference release through the capability collector, including SCM_RIGHTS,
+fork/exec and process death; (d) removal of `abstract_unix.{h,cc}`, the TEMP/hash
+files and the 8.3 fallback; (e) real-Windows CI coverage for the four cases in the
+review.
+
 ## Before and after, as the application sees it
 
-| Operation | Before | After |
+After the whole redesign (target; not in this push):
+
+| Operation | Round 1 (per app, in the branch now) | After the redesign |
 | --- | --- | --- |
-| `new LocalServerSocket("x")` | `IOException` (EOPNOTSUPP): Gesher's `LocalSocketImpl` natives (`compat/framework/local_socket.cc`) refused `Namespace.ABSTRACT` | binds and listens |
-| `LocalSocket.connect(new LocalSocketAddress("x"))` to a bound name | `IOException` (EOPNOTSUPP) | connects, also from another process of the same app |
-| native `bind`/`connect` with `sun_path[0] == '\0'` | the name reached Winsock unchanged (`MapUnixPath`) and Winsock refused it | works |
-| bind of a name already bound (any process) | n/a | `EADDRINUSE` |
-| connect to an unbound name, or to another app's name | n/a | `ECONNREFUSED` |
-| `getsockname`/`getpeername`/`accept` address | n/a | the abstract form with its exact length, embedded NULs kept |
-| name after the bound socket closes | n/a | free again, nothing left on disk |
-| `Namespace.RESERVED` (init's `/dev/socket`) | EOPNOTSUPP | EOPNOTSUPP, unchanged |
+| app B binds a name app A holds | binds its own copy | `EADDRINUSE`, as on Android |
+| app B (target 34) connects to app A's name | `ECONNREFUSED` (empty namespace) | `EACCES` (MLS) |
+| two apps both targeting 26-27, or both < 26, connect | `ECONNREFUSED` | allowed (same domain and level) |
+| a 26-27 app connects to a < 26 app | `ECONNREFUSED` | `EACCES` (domains differ) |
+| `system_server` and an app, either direction | `ECONNREFUSED` | `EACCES` (no TE allow) |
+| a listener passed by fork/exec/SCM_RIGHTS | loses its name when the binder closes it | keeps it until the last reference |
+| same app, any process | allowed | allowed |
 
-`git log -S MapUnixPath` shows abstract names never worked: they have passed
-through unchanged since the oldest commit in history (059f120f8), so this is
-not a regression.
+This push: no application-visible change. The launch wires carry one more word.
 
-## Scope decision: per application, through the file system
+## Changes in this push
 
-On Android all apps share one network namespace, but SELinux/MLS stops an app
-from connecting to another app's sockets. Gesher keeps that isolation and needs no broker:
+- `compat/binder/android_connect_policy.h` (new, portable): `LaunchPolicy`
+  (packed for the wires), `ForApplication(uid, policy)`, `ForSystemRole`,
+  `Unauthenticated`, `Decide(client, server)`.
+- `app/java/com/gesher/server/AndroidLaunchPolicy.java` (new): the policy from
+  the installed packages (shared-group minimum target SDK, verified system addon
+  as privileged, GMS process-name selectors), never from the guest.
+- Unprotected launch: `SystemServer` → `AppSandbox.spawn` → `Zygote.spawnProtectedApp`
+  → `SpawnProtectedApp` → `launch::Request.launch_policy` (launch wire version 3)
+  → `ServeLaunchAuthority` (malformed or system-role policies refused) →
+  `peer::Registry::Enroll` → `Peer::launch_policy`; `EnrollDescendant` copies it.
+- Protected launch: `ProtectedRuntime.spawn` → `nativeSpawnProtected` → runtime
+  spawn wire `launch_policy` (version 7; non-zero only for `kSpawn`) → authority
+  `Entry` (forks and app-UID commands inherit it) →
+  `BinderAuthorityControl::Register` → bootstrap wire `launch_policy` (version 5,
+  the former reserved word) → `ProtectedPeers::Register` →
+  `ProtectedPeer::launch_policy()`; binderd's private adapter copies it into `Peer`.
+- Tests and CI: `tools/test_android_connect_policy.py` (Linux, `native` group)
+  and `tests/native/android_connect_policy_test.cc` with `cl /std:c++17 /W4 /WX`
+  (`windows-host-contracts`); `tools/test_android_launch_policy_contracts.py`
+  (`java` group); `tests/native/peer_launch_policy_test.cc` (new CMake target,
+  run after the installer build); `binder_protected_peers_test` and
+  `binder_protected_bootstrap_test` extended.
 
-- **Location.** Each name is a hidden AF_UNIX socket file `gu-<16 hex>` in the
-  process's `TEMP` directory, named by SHA-256 of the application's identity
-  (`GESHER_APP_PACKAGE`, `ANDROID_DATA`) and the name's bytes. The protected
-  runtime already sets `TEMP` per application
-  (`protected_runtime_session.cc`, `Temporary(entry)` = `tmp\<package>.<installation>`,
-  granted only to the app's AppContainer SID, and the same path for every
-  process of the app, children included). So an app's processes share its names,
-  and another app looks only in its own `TEMP`: it gets `ECONNREFUSED` and never
-  gets access. On the developer device and in standalone runs, where all apps
-  already run as one Windows user, the identity in the hash keeps applications
-  apart. No Windows ACL changes, and isolation is unchanged.
-- **Binding.** `bind` opens `gu-<hash>.lock` with no sharing and
-  `FILE_FLAG_DELETE_ON_CLOSE`. A second binder in any process gets
-  `ERROR_SHARING_VIOLATION`, which becomes `EADDRINUSE`. Windows closes the handle
-  when the owner dies, so a crashed owner's name is free: the next `bind` removes
-  the leftover socket file under the lock. Closing the bound socket deletes the
-  socket file before it releases the lock.
-- **Connecting.** No socket file means `ECONNREFUSED`. A dead owner's file is
-  refused by Winsock itself.
-- **Names.** The description keeps the abstract name it bound and the one it
-  connected to, so `getsockname`/`getpeername` report those instead of the hidden
-  file. In the managed (broker) path, binderd publishes and returns abstract
-  names whole (`ManagedBind`, `BoundNameSnapshot`, the accept reply).
-- **Why not a broker:** the file system already reaches across the app's
-  processes with the right ACLs, and the name dies with its owner without any
-  new IPC. A broker would add a new trusted service for no isolation gain.
-- **sun_path length:** the protected runtime's `TEMP`
-  (`%ProgramData%\Gesher Protected Android\<SID>\tmp\<package>.<installation>`) can
-  exceed 108 bytes. The directory's 8.3 short name is used then. If the volume
-  has no short names, `bind`/`connect` return `ENAMETOOLONG` (an honest failure,
-  never truncation). See "Not verified".
-- **Autobind:** not provided (unchanged). No Gesher code and none of the AOSP
-  code Gesher builds uses it; say so if an app needs it.
-- **Socket types:** Windows AF_UNIX has only `SOCK_STREAM`;
-  `socket(AF_UNIX, SOCK_DGRAM|SOCK_SEQPACKET)` already fails natively (only
-  socketpairs exist), and abstract names stay stream-only too.
+Commits: f8fd4c2 (test), d5e90c7 (policy), 5ecaf0a (test), 2df615d (refactor,
+unprotected), ff5b7f4 (test), f53fe51 (refactor, protected).
 
-## Changes
+## Gesher-specific choices (for the maintainer)
 
-- `compat/posix/src/abstract_unix.{h,cc}` (new, Win32 only): scope, hashed
-  location with the 8.3 fallback, the `Binding` reservation (its owner pid
-  guards against fork copies), and `FindListener`.
-- `compat/posix/src/socket.cc`: `bind` goes to `BindAbstract`, and `connect`/`sendto`
-  map through `MapAbstractTarget`. `getsockname`/`getpeername` report the abstract
-  name. A structural commit first splits `ManagesUnixBind`/`BindNative` out of
-  `bind` with no behavior change.
-- `compat/posix/src/socket_internal.h`: `abstract_binding`, `abstract_local`,
-  `abstract_peer` on `SocketDescription`.
-- `compat/posix/src/unix_rights.cc`, `compat/binder/binderd.cc`,
-  `compat/binder/socket_bound_connect_broker.inc`: the broker carries abstract
-  names whole (bind publication, bound-client snapshot, accept reply).
-  `ManagedSocketBind` allocates nothing new, because the cancellation harness checks it.
-- `compat/framework/local_socket.cc`: `Namespace.ABSTRACT` is built as libcutils
-  builds it, with no `unlink`; RESERVED stays EOPNOTSUPP.
-- `docs/network.md`: "Abstract AF_UNIX names (#733)".
-- CI: `windows-host-contracts` builds and runs `tests/native/abstract_unix_windows_test.cc`.
-
-Commits: three test commits come before the implementation, then the
-structural split, then the fix:
-19ad3c966, dfee9560f, 028647bfb (tests), 36eabfbc3 (refactor), 2a45ec0bc (test),
-c45055067, 6cc788a44 (implementation).
+- **Callers with no authenticated application identity** (dalvikvm run directly
+  as in the `FrameworkLocalSocketTest` CI check, the developer mode without a
+  launch authority, a contained standalone DEX, and for now the cohost standalone
+  run, which does not send a launch policy yet): one "unauthenticated" class.
+  Its members may connect among themselves; it can never connect to or from an
+  authenticated process (EACCES). No Android domain is invented for them. A
+  process with no broker at all keeps a process-local table. The alternative is
+  to deny them abstract sockets (EACCES on bind and connect); its cost is the
+  `FrameworkLocalSocketTest` abstract round trip in the Windows test tracks and
+  abstract sockets in developer-mode and standalone runs that work today.
+- **Denied connect errno:** EACCES, as for a denied `connectto` on Android.
+- **Classes Gesher does not produce:** `platform_app` (no platform key) and
+  `isolated_app` (no isolated UIDs). The policy computes them and the table tests
+  them, but no launch sends them.
+- System roles: `kSystemServer` → `system_server`, `kServiceManager` /
+  `kContextManager` → `servicemanager`, `kLauncher` / `kOperator` (UID 2000) → `shell`.
 
 ## Validation
 
-Host (Linux, this branch, real output):
+Host, Linux, this branch at f53fe51 (real output):
 
 ```
-$ python3 tools/test_named_recvfrom.py --sanitize
-...
-getsockname reports the bound abstract name, not its hidden socket file: ok
-getpeername reports the abstract name connected to, not its hidden socket file: ok
-an abstract target never makes an unconnected socket report a peer: ok
-a pathname socket keeps the name Winsock reports: ok
-the broker's published abstract local name keeps its length: ok
-the broker's published abstract peer name keeps its length: ok
-RecvBuffers source contracts: 58 checks, 0 failures
+$ python3 tools/test_android_connect_policy.py --sanitize
+android connect policy: 110 checks, 0 failures
 
-$ python3 tools/test_named_recvfrom.py --source-ref upstream/main
-RecvBuffers source contracts: 58 checks, 2 failures
+$ python3 tools/test_android_launch_policy_contracts.py
+AndroidLaunchPolicy.java SHA256 4f5b64034f8d101abfb9ed7a4537577ec8c5bf7e7e265a2d28a86f792a587ebf
+AndroidLaunchPolicy contracts: 20 checks, 0 failures
 
-$ python3 tools/test_socket_control_busy.py --sanitize
-socket bind/listen/shutdown admission: 481 checks, 0 failures
+$ python3 tools/check_jni_registrations.py
+0 problems
 ```
 
-Failing before (at 2a45ec0bc, the test commit before the fix):
+Failing before (each test commit without its implementation):
 
 ```
-FAIL socket control: managed bind sends one request for the public name
-FAIL socket control: an abstract name is published whole, without a NUL added
-FAIL socket control: managed bind sends one request for the public name
-FAIL socket control: the empty abstract name is the NUL alone
-socket bind/listen/shutdown admission: 481 checks, 4 failures
+$ python3 tools/test_android_connect_policy.py        # at f8fd4c2
+FAIL  android connect policy: build failed            # no android_connect_policy.h
+
+$ python3 tools/test_android_launch_policy_contracts.py --source-ref f8fd4c2
+fatal: path 'app/java/com/gesher/server/AndroidLaunchPolicy.java' exists on disk, but not in 'f8fd4c2'
 ```
 
-The refactor commit alone: `test_socket_control_busy.py --sanitize` 471 checks, 0 failures.
-Unchanged sibling suites on the final tree: socket_io_broker 1202/0,
-socket_bound_connect 163/0, socket_shared_lifecycle 93/0,
-unix_rights_delivery 438/0, socket_partial_acquisition 479/0,
-socket_pending_lifetime 40/0, socket_control_contract PASS, socket_timeout
-PASS, binder_output_ownership 1784, binder_reply_allocations 149 PASS,
-named_sweep_snapshot 0 failures, rights_process_quota 15/0.
+`peer_launch_policy_test.cc` and `binder_protected_peers_test.cc` do not compile
+before their refactor (no `launch_policy` parameter);
+`binder_protected_bootstrap_test` sends a non-zero word the old frame check rejects.
 
-Compilation: llvm-mingw 20261006 with `-Wall -Wextra -Werror` and the project's
-definitions: `abstract_unix.cc`, `socket.cc`, `unix_rights.cc`, `winsock.cc`, `fd.cc`,
-`socket_state.cc`, `binderd.cc`, `local_socket.cc` (against stand-in JNI headers),
-and the Windows test as C++17.
+Sensitivity of the policy table (each mutation run separately against the test):
 
-Windows CI (`windows-host-contracts`, MSVC `cl /std:c++17 /W4 /WX`, both
-images): see "CI" below.
+| Mutation | Failures |
+| --- | --- |
+| target 26-27 uses `levelFrom=all` | 4 |
+| no type-enforcement check | 30 |
+| unauthenticated may reach authenticated | 6 |
+| `shell` mapped to `system_server` | 3 |
+| `mlstrustedsubject` ignored | 0: no row Gesher can produce depends on it, because the trusted domains (`system_server`, `shell`) never share a domain with a process at another level |
+
+Compilation with llvm-mingw 20261006 (`-std=c++20 -Wall -Wextra -Werror`, the
+project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.cc`,
+`protected_peers.cc`, `services_zygote.cc`, `protected_runtime_session.cc`,
+`binder_authority_control.cc`, `protected_runtime_client.cc`,
+`usb_authority_service.cc`, `record-lock-probe.cc`, `binder_protected_peers_test.cc`,
+`binder_protected_bootstrap_test.cc`, `binder_protected_admission_test.cc`,
+`package_resources_broker_test.cc`, `binder_legacy_name_resolution_test.cc`,
+`protected_runtime_wire_test.cc`; `peer_launch_policy_test.cc` built and linked;
+`android_connect_policy_test.cc` as C++17 and C++20.
 
 ## CI
 
-Pending: ci.yml runs 49545176762 (this branch, 6cc788a44) and 49545199063 (ci/abstract-unix-test-only, 2a45ec0bc, the tests without the fix) were dispatched; results to be filled in.
+ci.yml run 49642561057 on this branch (f53fe51) and a run on
+`ci/abstract-unix-r2-test-only` (the three test commits on 2d8e46a, without the
+implementations) were dispatched; results below when they finish.
 
 ## Not verified
 
-- Nothing ran on Windows from this session. The Windows host test runs only in CI
-  (above) and in HUMAN_TEST.md.
-- `LocalServerSocket`/`LocalSocket` on ART: `FrameworkLocalSocketTest`
-  (tests/dex-framework) has the abstract round trip, but it runs only in the
-  Windows test tracks. Not run here.
-- The protected runtime: AppContainer access to the hidden files in the app's
-  `TEMP`, a second app getting `ECONNREFUSED`, and whether the 8.3 short path exists on
-  the data volume (otherwise `ENAMETOOLONG`). HUMAN_TEST.md covers these.
-- The managed (developer-device broker) path with an abstract name end to end:
-  binderd binding the hidden file under caller impersonation, and a client bound
-  to an abstract name connecting (bound connect). Only host fixtures and compilation cover it.
-- A listening socket that outlives the binding process (fork, exec, SCM_RIGHTS)
-  keeps its connections but loses its name when that process closes it.
-- A race where the owner closes while a client connects can surface Winsock's own
-  error for a vanished socket file rather than `ECONNREFUSED`.
-- Binding the same socket twice to the same abstract name gives `EADDRINUSE` (Linux: `EINVAL`).
+- Nothing ran on Windows from this session; MSVC `/W4 /WX` of the new test, the
+  `peer_launch_policy_test` run, the protected probes and the installed launches
+  (HUMAN_TEST.md section 0) are CI or manual.
+- `services_natives.cc` and the Java changes were not compiled here (they need
+  the full framework build); only CI's build job compiles them.
+- The launch policy is carried but not used: no abstract-socket behavior changed,
+  and the shared namespace, its lifetime and the protected transport are not
+  implemented (see "Status").
+- The cohost standalone run and the contained standalone DEX do not send a launch
+  policy; they fall in the unauthenticated class described above.
+- The round-1 per-application mechanism's own open items remain until it is
+  removed: 8.3 short names in the protected runtime, name lifetime across
+  fork/exec/SCM_RIGHTS, and Winsock's error for a vanished socket file.

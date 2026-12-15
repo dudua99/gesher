@@ -294,6 +294,13 @@ names in `ManagedBind`. palmoni5's three fixes stay in substance.
 - **Q3, the errno for a denied connect:** EACCES, Android's result for a denied `connectto`.
 
 ## 7. Commit plan (RFC #713 order)
+
+Progress (2026-12-15): steps 1-4 are on `feat/posix-abstract-unix` (f8fd4c2,
+d5e90c7, 5ecaf0a, 2df615d, ff5b7f4, f53fe51). Steps 5-7 are not started; the
+round-1 per-application mechanism is still in the branch. The cohost standalone
+run and the contained standalone DEX send no launch policy yet (unauthenticated
+class, section 6).
+
 1. `test(binder)`: table-driven host test of the connect policy, rows 1-28 (fails: no policy).
 2. `feat(binder)`: `android_connect_policy.h` (pure, unused).
 3. `test` + `refactor(launch)`: unprotected launch policy through `Enroll` (no behavior change).
