@@ -335,6 +335,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX test compilation failed' }
           & .\abstract-unix-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX namespace checks failed' }
+      - name: Abstract AF_UNIX connect policy, sepolicy domain and MLS matrix (#733)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\android_connect_policy_test.cc /Fe:android-connect-policy-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX connect policy test compilation failed' }
+          & .\android-connect-policy-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX connect policy checks failed' }
       - name: Shared media log byte snapshots on PowerShell 7
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -906,6 +914,7 @@ jobs:
           python3 tools/test_named_stream_slots.py --sanitize
           python3 tools/test_named_stream_io.py --sanitize
           python3 tools/test_named_recvfrom.py --sanitize
+          python3 tools/test_android_connect_policy.py --sanitize
           python3 tools/test_unix_rights_delivery.py --sanitize
           python3 tools/test_socket_lifetime_graph.py --sanitize
           python3 tools/test_socket_shared_lifecycle.py --sanitize
