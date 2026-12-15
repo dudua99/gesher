@@ -549,12 +549,9 @@ Session* Start(Payload payload, DWORD owner_pid) {
   if (session == nullptr) return nullptr;
   session->payload = std::move(payload);
   session->owner_pid = owner_pid;
-  try {
-    session->thread = std::thread([session] { session->Run(); });
-  } catch (...) {
-    delete session;
-    return nullptr;
-  }
+  // Natives build without exceptions, as sensors.cc and
+  // speech_recognition_win.cc do: a thread that cannot start ends the process.
+  session->thread = std::thread([session] { session->Run(); });
   return session;
 }
 
