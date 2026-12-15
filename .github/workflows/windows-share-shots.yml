@@ -1,0 +1,110 @@
+# Fork-only UI review: screenshots of the production intent chooser dialog with and
+# without the Windows Share row, in English and Hebrew. "before" is upstream main at
+# run time, "after" this branch. Published as the draft release windows-share-shots
+# only when every Hebrew shot passes the numeric right-to-left check.
+name: windows-share-shots
+
+on:
+  push:
+    branches: [ci/windows-share-shots]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-share-shots
+  cancel-in-progress: false
+
+env:
+  LLVM_MINGW_TAG: '20261006'
+  LLVM_MINGW_NAME: llvm-mingw-20261006-ucrt-x86_64
+
+jobs:
+  shots:
+    if: github.repository == 'dudua99/gesher'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+      - name: Check out upstream main as "before"
+        shell: pwsh
+        run: |
+          git init --quiet before
+          git -C before fetch --quiet --depth 1 https://github.com/gesher-runtime/gesher main
+          git -C before checkout --quiet FETCH_HEAD
+          "BEFORE_SHA=$(git -C before rev-parse HEAD)" >> $env:GITHUB_ENV
+          "AFTER_SHA=$(git -C after rev-parse HEAD)" >> $env:GITHUB_ENV
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch llvm-mingw and Pillow
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\mingw.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW_NAME.zip"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\mingw.zip" -DestinationPath $env:RUNNER_TEMP
+          "MINGW_BIN=$env:RUNNER_TEMP\$env:LLVM_MINGW_NAME\bin" >> $env:GITHUB_ENV
+          python -m pip install --quiet pillow==11.0.0
+      - name: Build the capture tool (MSVC /W4 /WX and llvm-mingw -Werror)
+        shell: pwsh
+        run: |
+          cl /nologo /W4 /WX after\tests\windows-share-shots\capture_chooser.c /Fe:capture_chooser.exe user32.lib gdi32.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:MINGW_BIN\x86_64-w64-mingw32-clang.exe" -municode -std=c11 -Wall -Wextra -Wshadow -Wconversion -Werror after\tests\windows-share-shots\capture_chooser.c -o capture_chooser_mingw.exe -luser32 -lgdi32
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Shots of upstream main (before)
+        shell: pwsh
+        run: after\tests\windows-share-shots\take-shots.ps1 -Tree before -Label before -Out shots -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Shots of this branch (after)
+        shell: pwsh
+        run: after\tests\windows-share-shots\take-shots.ps1 -Tree after -Label after -Out shots -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Right-to-left check of each Hebrew shot against its English shot
+        id: rtl
+        shell: pwsh
+        run: |
+          git -C after fetch --quiet --depth 1 origin ci/control-center-781-runner
+          git -C after show FETCH_HEAD:tools/control-center-runner/check_rtl_shots.py | Set-Content -Encoding UTF8 check_rtl_shots.py
+          $png = @(Get-ChildItem shots -Filter *.png)
+          "shots: $($png.Count) PNG ($(@($png | Where-Object Name -like 'he-*').Count) Hebrew)" | Tee-Object -FilePath shots\rtl-check.txt
+          python check_rtl_shots.py shots | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit $LASTEXITCODE
+      - name: Publish the draft release windows-share-shots
+        if: ${{ steps.rtl.outcome == 'success' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $notes = @(
+            "Intent chooser screenshots for UI review (PrintWindow, windows-2022).",
+            "before: gesher-runtime/gesher main $env:BEFORE_SHA",
+            "after: $env:GITHUB_REPOSITORY $env:AFTER_SHA",
+            "run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
+            "",
+            "Right-to-left check:"
+          ) + (Get-Content shots\rtl-check.txt)
+          Set-Content -LiteralPath notes.md -Value $notes -Encoding UTF8
+          gh release view windows-share-shots *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create windows-share-shots --draft --title "Windows Share chooser screenshots" --notes-file notes.md --target $env:AFTER_SHA
+          } else {
+            gh release edit windows-share-shots --notes-file notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release upload windows-share-shots (Get-ChildItem shots -Filter *.png).FullName shots\rtl-check.txt --clobber
+          exit $LASTEXITCODE
+      - name: Keep the logs and the check output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-share-shots-logs
+          path: |
+            shots/*.log
+            shots/*.txt
