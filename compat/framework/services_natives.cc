@@ -227,7 +227,8 @@ static jboolean Zygote_protectedSystemServer(JNIEnv*, jclass) {
 
 static jint Zygote_spawnProtected(JNIEnv* env, jclass, jstring packageName,
         jstring processName, jstring apkPath, jstring apkSha256, jstring signerSha256, jstring installationOwner,
-        jobjectArray archives, jint uid, jint targetSdk, jlong startSequence, jobjectArray environment) {
+        jobjectArray archives, jint uid, jint targetSdk, jint launchPolicy, jlong startSequence,
+        jobjectArray environment) {
     if (uid < 10000 || targetSdk <= 0 || startSequence <= 0) return -87;
     gesher::usb_storage::ProtectedSpawnSpec spec;
     spec.package_name = ZygoteString(env, packageName);
@@ -241,6 +242,7 @@ static jint Zygote_spawnProtected(JNIEnv* env, jclass, jstring packageName,
     for (size_t i = 0; i < code.size(); i += 2) spec.archives.emplace_back(code[i], code[i + 1]);
     spec.uid = static_cast<uint32_t>(uid);
     spec.target_sdk = static_cast<uint32_t>(targetSdk);
+    spec.launch_policy = static_cast<uint32_t>(launchPolicy);
     spec.start_sequence = static_cast<uint64_t>(startSequence);
     spec.environment = ZygoteStrings(env, environment);
     if (env->ExceptionCheck()) return -8;
@@ -1223,7 +1225,7 @@ static const JNINativeMethod gZygoteMethods[] = {
     {"nativeStartProtectedRuntime", "(Ljava/lang/String;)I", GESHER_JNI(Zygote_startProtectedRuntime)},
     {"nativeSpawnProtected",
      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
-     "[Ljava/lang/String;IIJ[Ljava/lang/String;)I", GESHER_JNI(Zygote_spawnProtected)},
+     "[Ljava/lang/String;IIIJ[Ljava/lang/String;)I", GESHER_JNI(Zygote_spawnProtected)},
     {"nativeSpawn",
      "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Z)I",
      GESHER_JNI(Zygote_spawn)},

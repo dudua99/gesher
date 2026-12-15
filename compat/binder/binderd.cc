@@ -359,7 +359,7 @@ std::map<ProtectedIdentity, peer::Registry::Lease, std::owner_less<ProtectedIden
         identity->uid() >= 10000 ? peer::Role::kApplication : peer::Role::kServiceManager;
     auto adapter = std::shared_ptr<peer::Peer>(new peer::Peer{std::move(process), generation, role,
         identity->uid(), gesher::shared_storage_broker::InstallationFromAuthority(identity->installation()), identity->package(),
-        std::nullopt});
+        identity->launch_policy()});
     g_private_adapters.emplace(identity, adapter);
     return adapter;
   }
