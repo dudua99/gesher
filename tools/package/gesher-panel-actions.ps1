@@ -57,7 +57,15 @@ function New-PanelActionWorker([string] $operation, $request) {
             function Invoke-PanelApp([string[]] $arguments) {
                 $global:LASTEXITCODE = 0
                 & (Join-Path $here 'gesher-app.ps1') @arguments 6>$null | Out-Null
-                if ($LASTEXITCODE -ne 0) { throw (Get-GesherText 'cp_action_failed' @($LASTEXITCODE)) }
+                if ($LASTEXITCODE -ne 0) {
+                    $message = Get-GesherText 'cp_action_failed' @($LASTEXITCODE)
+                    # ERROR_INVALID_DRIVE also has other causes; offer the
+                    # documented import recovery without guessing a drive or retrying.
+                    if ($LASTEXITCODE -eq 15 -and $arguments.Count -eq 1 -and $arguments[0] -eq 'start') {
+                        $message += "`n`n" + (Get-GesherText 'cp_start_drive_help')
+                    }
+                    throw $message
+                }
             }
             $failures = [Collections.Generic.List[string]]::new()
             try {
@@ -83,11 +91,11 @@ function New-PanelActionWorker([string] $operation, $request) {
                     }
                     'Store' {
                         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-                        $storeApk = Join-Path ([IO.Path]::GetTempPath()) 'AuroraStore-4.8.4.apk'
+                        $storeApk = Join-Path ([IO.Path]::GetTempPath()) 'AuroraStore-4.8.5.apk'
                         if (-not (Test-Path -LiteralPath $storeApk)) {
                             $temporary = [IO.Path]::GetTempFileName()
                             try {
-                                Invoke-WebRequest -Uri 'https://auroraoss.com/downloads/AuroraStore/Release/AuroraStore-4.8.4.apk' -OutFile $temporary -UseBasicParsing -TimeoutSec 120
+                                Invoke-WebRequest -Uri 'https://auroraoss.com/downloads/AuroraStore/Release/AuroraStore-4.8.5.apk' -OutFile $temporary -UseBasicParsing -TimeoutSec 120
                                 Move-Item -LiteralPath $temporary -Destination $storeApk -Force
                             } finally {
                                 if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
