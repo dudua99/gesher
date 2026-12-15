@@ -323,6 +323,52 @@ int main() {
           std::memcmp(reinterpret_cast<const char*>(&name) + 1,
                       reinterpret_cast<const char*>(&unchanged) + 1, sizeof(name) - 1) == 0);
   }
+  // Abstract names (#733): Winsock knows the hidden socket file that stands
+  // for the name; the application sees the abstract form it bound or
+  // connected to, embedded NULs and exact length included.
+  const char hidden[] = "C:\\Temp\\gu-0123456789abcdef";
+  const char abstract_bytes[] = {'\0', 'x', '\0', 'y'};
+  ws::Address abstract{ws::Family::kUnix};
+  std::memcpy(abstract.data, abstract_bytes, sizeof(abstract_bytes));
+  abstract.data_len = sizeof(abstract_bytes);
+  auto Hidden = [&] {
+    Reset(false);
+    std::memset(peer.data, 0, sizeof(peer.data));
+    std::memcpy(peer.data, hidden, sizeof(hidden));
+    peer.data_len = sizeof(hidden);
+    InitName(); size = sizeof(name);
+  };
+  Hidden();
+  description->abstract_local = abstract;
+  Check("getsockname reports the bound abstract name, not its hidden socket file",
+        Local() == 0 && local_calls == 1 && size == sizeof(sa_family_t) + sizeof(abstract_bytes) &&
+        name.sun_family == AF_UNIX && std::memcmp(name.sun_path, abstract_bytes, sizeof(abstract_bytes)) == 0);
+  Hidden();
+  description->abstract_peer = abstract;
+  Check("getpeername reports the abstract name connected to, not its hidden socket file",
+        Peer() == 0 && peer_calls == 1 && size == sizeof(sa_family_t) + sizeof(abstract_bytes) &&
+        std::memcmp(name.sun_path, abstract_bytes, sizeof(abstract_bytes)) == 0);
+  Hidden();
+  description->abstract_peer = abstract;
+  peer_error = ENOTCONN;
+  Check("an abstract target never makes an unconnected socket report a peer",
+        Peer() == -1 && errno == ENOTCONN && size == sizeof(name));
+  Hidden();
+  Check("a pathname socket keeps the name Winsock reports",
+        Local() == 0 && size == sizeof(sa_family_t) + sizeof(hidden) && std::strcmp(name.sun_path, hidden) == 0);
+  canonical = Canonical();
+  std::memcpy(canonical->local_name, abstract_bytes, sizeof(abstract_bytes));
+  canonical->local_name_size = sizeof(abstract_bytes) + 1;
+  std::memcpy(canonical->peer_name, abstract_bytes, sizeof(abstract_bytes));
+  canonical->peer_name_size = sizeof(abstract_bytes) + 1;
+  Check("the broker's published abstract local name keeps its length",
+        Local() == 0 && local_calls == 0 && size == sizeof(sa_family_t) + sizeof(abstract_bytes) &&
+        std::memcmp(name.sun_path, abstract_bytes, sizeof(abstract_bytes)) == 0);
+  InitName(); size = sizeof(name);
+  Check("the broker's published abstract peer name keeps its length",
+        Peer() == 0 && peer_calls == 0 && size == sizeof(sa_family_t) + sizeof(abstract_bytes) &&
+        std::memcmp(name.sun_path, abstract_bytes, sizeof(abstract_bytes)) == 0);
+
   std::printf("RecvBuffers source contracts: %d checks, %d failures\n", checks, failures);
   return failures != 0;
 }
