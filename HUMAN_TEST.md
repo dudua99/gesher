@@ -25,7 +25,7 @@ In "x64 Native Tools Command Prompt for VS 2022", from the repository root:
 
 Expected: no compiler warnings, no `FAIL` lines, last line
 
-    android connect policy: 110 checks, 0 failures
+    android connect policy: 114 checks, 0 failures
 
 and `echo %errorlevel%` prints `0`.
 
