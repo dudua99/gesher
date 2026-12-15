@@ -285,6 +285,32 @@ void NoReplay(int operation, Step response_step, int expected, bool busy_first) 
         captures == 1 && live_pins == 0, "an error ends the pinned control attempt immediately");
   Check(TransportUnlocked(), "error return releases the transport mutex");
 }
+// The name the broker publishes for a bound socket, at the end of the bind
+// request: a pathname with its NUL, or an abstract name (#733) as given, a
+// NUL then the name's bytes, embedded NULs included.
+void PublishedNames() {
+  auto PublishedTail = [](const ws::Address& public_name, const char* bytes, uint32_t length) {
+    Reset();
+    steps = {Status(0)};
+    Check(gesher::ManagedSocketBind(table, address, public_name) == 0 && requests.size() == 1,
+          "managed bind sends one request for the public name");
+    if (requests.size() != 1) return false;
+    const std::vector<uint8_t>& request = requests[0];
+    return request.size() > length + 4 &&
+           Get<uint32_t>(request.data() + request.size() - length - 4) == length &&
+           std::memcmp(request.data() + request.size() - length, bytes, length) == 0;
+  };
+  Reset();
+  Check(PublishedTail(address, "original", 9), "a pathname is published with its NUL");
+  const char abstract_bytes[] = {'\0', 'x', '\0', 'y'};
+  ws::Address abstract{ws::Family::kUnix};
+  std::memcpy(abstract.data, abstract_bytes, sizeof(abstract_bytes));
+  abstract.data_len = sizeof(abstract_bytes);
+  Check(PublishedTail(abstract, abstract_bytes, sizeof(abstract_bytes)),
+        "an abstract name is published whole, without a NUL added");
+  abstract.data_len = 1;
+  Check(PublishedTail(abstract, abstract_bytes, 1), "the empty abstract name is the NUL alone");
+}
 void Canceled(int operation) {
   Reset();
   replace_on_wait = cancel_case = true;
@@ -312,6 +338,7 @@ void Canceled(int operation) {
 }
 
 int main() {
+  fixture::PublishedNames();
   for (int operation : {0, 1, 2}) {
     fixture::StableRetry(operation);
     for (bool busy_first : {false, true}) {
