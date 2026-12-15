@@ -235,6 +235,30 @@ bool RecordsLinger(const ws::SocketDescription& description) {
          IsUnixPairEnd(description) || description.unix_named_stream.load();
 }
 
+// Whether the broker binds this AF_UNIX pathname (unix_rights.cc) rather
+// than the process itself.
+bool ManagesUnixBind(const SocketFd& state, const ws::Address& address) {
+  return state.description->shared && address.family == ws::Family::kUnix &&
+      state.description->shared->Data()->native_type == gesher::socket_shared::kNativeStream &&
+      address.data_len != 0 && address.data[0] != 0 && gesher::ManagedUnixAvailable();
+}
+
+// bind to `address`, already a Windows name; `public_name` is the name the
+// application asked for, which getsockname reports.
+int BindNative(int fd, SocketFd& state, const ws::Address& address, const ws::Address& public_name) {
+  if (ManagesUnixBind(state, address)) {
+    int result;
+    pthread_cleanup_push(ReleaseSocketControlCaller, &state);
+    result = gesher::ManagedSocketBind(state, address, public_name);
+    pthread_cleanup_pop(0);
+    return result;
+  }
+  if (ws::HasDatagramRelay(state.description)) return ws::DatagramBind(address, state.description);
+  if (state.description->provider == ws::Provider::kOther) return ws::Bind(state.socket, address);
+  if (!BeginControl(fd, state)) return -1;
+  return EndControl(state, ws::Bind(state.socket, address, state.description));
+}
+
 }  // namespace
 
 // Android's INTERNET permission (<gesher/inet.h>): -1 until first asked, then 0 or 1.
@@ -620,21 +644,8 @@ int bind(int fd, const struct sockaddr* addr, socklen_t len) {
   ws::Address address;
   if (!ToAddress(addr, len, &address)) return -1;
   const ws::Address public_name = address;
-  const bool managed_unix = state.description->shared && address.family == ws::Family::kUnix &&
-      state.description->shared->Data()->native_type == gesher::socket_shared::kNativeStream &&
-      address.data_len != 0 && address.data[0] != 0 && gesher::ManagedUnixAvailable();
-  if (!MapUnixPath(&address, true, managed_unix)) return -1;
-  if (managed_unix) {
-    int result;
-    pthread_cleanup_push(ReleaseSocketControlCaller, &state);
-    result = gesher::ManagedSocketBind(state, address, public_name);
-    pthread_cleanup_pop(0);
-    return result;
-  }
-  if (ws::HasDatagramRelay(state.description)) return ws::DatagramBind(address, state.description);
-  if (state.description->provider == ws::Provider::kOther) return ws::Bind(state.socket, address);
-  if (!BeginControl(fd, state)) return -1;
-  return EndControl(state, ws::Bind(state.socket, address, state.description));
+  if (!MapUnixPath(&address, true, ManagesUnixBind(state, address))) return -1;
+  return BindNative(fd, state, address, public_name);
 }
 
 int connect(int fd, const struct sockaddr* addr, socklen_t len) {

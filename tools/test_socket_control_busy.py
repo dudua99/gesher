@@ -47,6 +47,8 @@ def main() -> int:
         "@MANAGED_LISTEN@": function(source, "int ManagedSocketListen("),
         "@MANAGED_SHUTDOWN@": function(source, "int ManagedSocketShutdown("),
         "@OUTER_CLEANUP@": function(socket, "void ReleaseSocketControlCaller("),
+        "@MANAGES_UNIX_BIND@": function(socket, "bool ManagesUnixBind("),
+        "@BIND_NATIVE@": function(socket, "int BindNative("),
         "@BIND@": function(socket, "int bind("),
         "@LISTEN@": function(socket, "int listen("),
         "@SHUTDOWN@": function(socket, "int shutdown("),

@@ -212,6 +212,8 @@ int DatagramBind(const Address&, const std::shared_ptr<SocketDescription>&) { st
 int RetainedListen(int, const std::shared_ptr<SocketDescription>&) { std::abort(); }
 }
 @OUTER_CLEANUP@
+@MANAGES_UNIX_BIND@
+@BIND_NATIVE@
 @BIND@
 @LISTEN@
 #if defined(__GNUC__) && !defined(__clang__)
