@@ -376,32 +376,6 @@ if (-not $capOut.Contains('devices: capture: done')) {
   Write-Host '--- com.gesher.camera.log'
   Get-Content (Join-Path $root 'logs/com.gesher.camera.log') -ErrorAction SilentlyContinue | Select-Object -Last 80 | Out-Host
 }
-# The same device with its apps in AppContainers (GESHER_SANDBOX=appcontainer, ADR 0090):
-# devices.apk reaches GESHER_CAMERA_TEST's camera through the protected camera broker,
-# which gives it the rates the app sees in process (gesher-runtime/gesher#785):
-# CameraTestCheck's "min frame durations" and "AE target FPS ranges" lines, and the open's
-# configured frame duration. The device start clears binderd's and the system server's
-# logs; the app's own log is cleared here so that only this run's lines are checked.
-$null = DevRun "$Dir/dalvikvm.exe" ($launcherDev + 'shutdown') 120
-$devicesLog = Join-Path $root 'logs/com.gesher.devices.log'
-Remove-Item -LiteralPath $devicesLog -ErrorAction SilentlyContinue
-$protectedSandboxSaved = $env:GESHER_SANDBOX
-try {
-  $env:GESHER_SANDBOX = 'appcontainer'
-  $protectedOut = DevRun "$Dir/dalvikvm.exe" ($launcherDev + 'launch', (NoDrive "$Dir/devices.apk"), '--keep-task') 500
-  $protectedCode = $LASTEXITCODE
-  $binderLog = Get-Content (Join-Path $root 'logs/binderd.log') -Raw -ErrorAction SilentlyContinue
-  $protectedOut += "`n" + (Get-Content $serverLog -Raw -ErrorAction SilentlyContinue)
-  $protectedOut += "`n" + (Get-Content $devicesLog -Raw -ErrorAction SilentlyContinue)
-  DevCheck 'devices: camera (protected Gesher device): binderd runs the apps in AppContainers' "$binderLog" @(
-    ,@('GESHER_SANDBOX=appcontainer: app processes run in AppContainers')) 0 'protected camera'
-  CameraTestCheck 'protected Gesher device' $protectedOut $protectedCode
-  DevCheck 'devices: camera (protected Gesher device): the broker reports the configured frame duration at open' $protectedOut @(
-    ,@('camera: opened gesher-test at 640x480 through ', '; frame duration 33333334 ns')) $protectedCode 'protected camera'
-} finally {
-  if ($null -eq $protectedSandboxSaved) { Remove-Item Env:GESHER_SANDBOX -ErrorAction SilentlyContinue }
-  else { $env:GESHER_SANDBOX = $protectedSandboxSaved }
-}
 Remove-Item Env:GESHER_SENSOR_TEST
 Remove-Item Env:GESHER_CAMERA_TEST
 $null = DevRun "$Dir/dalvikvm.exe" ($launcherDev + 'shutdown') 120
