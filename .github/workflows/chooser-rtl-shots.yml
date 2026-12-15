@@ -1,0 +1,133 @@
+# Fork-only UI review: screenshots of the production account chooser and intent chooser
+# (two rows) in English and Hebrew. "before" is upstream main at run time, "after" this
+# branch (fix/chooser-rtl-layout plus this harness). Published as the draft release
+# chooser-rtl-shots only when every "after" Hebrew shot passes the numeric right-to-left
+# check. "before" Hebrew shots are expected to fail it; their numbers are reported only.
+name: chooser-rtl-shots
+
+on:
+  push:
+    branches: [ci/chooser-rtl-shots]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: chooser-rtl-shots
+  cancel-in-progress: false
+
+env:
+  LLVM_MINGW_TAG: '20261006'
+  LLVM_MINGW_NAME: llvm-mingw-20261006-ucrt-x86_64
+
+jobs:
+  shots:
+    if: github.repository == 'dudua99/gesher'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+      - name: Check out upstream main as "before"
+        shell: pwsh
+        run: |
+          git init --quiet before
+          git -C before fetch --quiet --depth 1 https://github.com/gesher-runtime/gesher main
+          git -C before checkout --quiet FETCH_HEAD
+          "BEFORE_SHA=$(git -C before rev-parse HEAD)" >> $env:GITHUB_ENV
+          "AFTER_SHA=$(git -C after rev-parse HEAD)" >> $env:GITHUB_ENV
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch llvm-mingw and Pillow
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\mingw.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW_NAME.zip"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\mingw.zip" -DestinationPath $env:RUNNER_TEMP
+          "MINGW_BIN=$env:RUNNER_TEMP\$env:LLVM_MINGW_NAME\bin" >> $env:GITHUB_ENV
+          python -m pip install --quiet pillow==11.0.0
+      - name: Build the capture tool (MSVC /W4 /WX and llvm-mingw -Werror)
+        shell: pwsh
+        run: |
+          cl /nologo /W4 /WX after\tests\chooser-rtl-shots\capture_chooser.c /Fe:capture_chooser.exe user32.lib gdi32.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:MINGW_BIN\x86_64-w64-mingw32-clang.exe" -municode -std=c11 -Wall -Wextra -Wshadow -Wconversion -Werror after\tests\chooser-rtl-shots\capture_chooser.c -o capture_chooser_mingw.exe -luser32 -lgdi32
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile the changed chooser natives with MSVC /W4 /WX (report only)
+        # Production builds account_crypto.c with llvm-mingw only; this records whether
+        # the file, including the chooser, is also clean under MSVC.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cl /nologo /c /W4 /WX /DUNICODE /D_UNICODE "/Iafter\tests\chooser-rtl-shots\include" "/I$env:JAVA_HOME\include" after\compat\credentials\account_crypto.c /Fo:account_crypto_msvc.obj
+          exit $LASTEXITCODE
+      - name: Shots of upstream main (before)
+        shell: pwsh
+        run: after\tests\chooser-rtl-shots\take-shots.ps1 -Tree before -Label before -Out shots\before -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Shots of this branch (after)
+        shell: pwsh
+        run: after\tests\chooser-rtl-shots\take-shots.ps1 -Tree after -Label after -Out shots\after -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Fetch the right-to-left check
+        shell: pwsh
+        run: |
+          git -C after fetch --quiet --depth 1 origin ci/control-center-781-runner
+          git -C after show FETCH_HEAD:tools/control-center-runner/check_rtl_shots.py | Set-Content -Encoding UTF8 check_rtl_shots.py
+      - name: Right-to-left check of "before" (expected to fail; reported, not gated)
+        shell: pwsh
+        run: |
+          "before (upstream main $env:BEFORE_SHA):" | Tee-Object -FilePath shots\rtl-check.txt
+          python check_rtl_shots.py shots\before | Tee-Object -FilePath shots\rtl-check.txt -Append
+          "before check exit code: $LASTEXITCODE" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit 0
+      - name: Right-to-left check of "after" (gates publishing)
+        id: rtl
+        shell: pwsh
+        run: |
+          "after ($env:GITHUB_REPOSITORY $env:AFTER_SHA):" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          $png = @(Get-ChildItem shots\after -Filter *.png)
+          $hebrew = @($png | Where-Object Name -like 'he-*').Count
+          "after shots: $($png.Count) PNG ($hebrew Hebrew)" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          if ($png.Count -ne 4 -or $hebrew -ne 2) { Write-Host 'Expected 4 after shots, 2 of them Hebrew'; exit 1 }
+          python check_rtl_shots.py shots\after | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit $LASTEXITCODE
+      - name: Publish the draft release chooser-rtl-shots
+        if: ${{ steps.rtl.outcome == 'success' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $notes = @(
+            "Account and intent chooser screenshots for UI review (PrintWindow, windows-2022).",
+            "before: gesher-runtime/gesher main $env:BEFORE_SHA",
+            "after: $env:GITHUB_REPOSITORY $env:AFTER_SHA",
+            "run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
+            "",
+            "Right-to-left check:"
+          ) + (Get-Content shots\rtl-check.txt)
+          Set-Content -LiteralPath notes.md -Value $notes -Encoding UTF8
+          gh release view chooser-rtl-shots *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create chooser-rtl-shots --draft --title "Chooser right-to-left screenshots" --notes-file notes.md --target $env:AFTER_SHA
+          } else {
+            gh release edit chooser-rtl-shots --notes-file notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @(Get-ChildItem shots\before, shots\after -Filter *.png).FullName + (Resolve-Path shots\rtl-check.txt).Path
+          gh release upload chooser-rtl-shots $files --clobber
+          exit $LASTEXITCODE
+      - name: Keep the logs and the check output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chooser-rtl-shots-logs
+          path: |
+            shots/**/*.log
+            shots/*.txt
