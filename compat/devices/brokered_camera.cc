@@ -41,9 +41,9 @@ struct OpenReply {
   Geometry size;
 };
 
-// Private success values keep the open reply and ACK byte-compatible with
-// older peers. Only the camera pipe sees these values. A legacy S_OK carries no
-// backend identity. Capture failures keep their original HRESULT unchanged.
+// A successful open reply carries the capture backend as one of these private success
+// values; only the camera pipe sees them. A host of this protocol version never answers
+// S_OK, so the guest refuses it. Capture failures keep their original HRESULT unchanged.
 constexpr HRESULT kOpenMfDevice = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x200);
 constexpr HRESULT kOpenMfTest = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x201);
 constexpr HRESULT kOpenSoftwareTest = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x202);
@@ -126,8 +126,8 @@ bool SendVersion(HANDLE pipe, ULONGLONG deadline) {
   return Transfer(pipe, version, true, deadline);
 }
 
-// Reads the peer's protocol version: false when the pipe fails, *same whether the peer
-// speaks this one.
+// Reads the peer's protocol version: false when the pipe fails, otherwise *same tells
+// whether the peer speaks this one.
 bool ReceiveVersion(HANDLE pipe, ULONGLONG deadline, bool* same) {
   uint32_t version = 0;
   if (!Transfer(pipe, version, false, deadline)) return false;
@@ -141,9 +141,6 @@ const HRESULT kVersionMismatch = HRESULT_FROM_WIN32(ERROR_REVISION_MISMATCH);
 
 bool ParseOpenBackend(HRESULT result, bool test_device, CaptureBackend* backend) {
   switch (result) {
-    case S_OK:
-      *backend = CaptureBackend::kUnreported;
-      return true;
     case kOpenMfDevice:
       *backend = CaptureBackend::kMfDevice;
       return !test_device;

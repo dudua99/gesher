@@ -202,6 +202,8 @@ class ScriptedCapture final : public Capture {
     const Script now = script();
     *reachable = now.reachable;
     if (SUCCEEDED(now.rate_result)) frame_duration_ns = now.duration_after;
+    // Something that happens while the device changes its rate (a grant revoked).
+    if (during_rate) during_rate();
     std::this_thread::sleep_for(std::chrono::milliseconds(2));
     Leave();
     return now.rate_result;
@@ -211,6 +213,7 @@ class ScriptedCapture final : public Capture {
     static Script value;
     return value;
   }
+  static inline std::function<void()> during_rate;
   static inline std::atomic<int> requested_fps{0};
   static inline std::atomic<int> rate_calls{0};
   static inline std::atomic<int> reads{0};
@@ -229,6 +232,7 @@ std::atomic<int> host_opens{0};
 void UseScriptedHost(int64_t configured_duration) {
   camera_broker_test::host_devices = {WebcamWithRates()};
   ScriptedCapture::script() = {};
+  ScriptedCapture::during_rate = nullptr;
   ScriptedCapture::requested_fps = 0;
   ScriptedCapture::rate_calls = 0;
   ScriptedCapture::reads = 0;
@@ -517,6 +521,36 @@ void SetRateRequiresAdmission() {
   host_authorized = true;
 }
 
+// The grant is revoked while the device changes its rate: the host's check after the
+// change must end the session, so the guest never adopts a rate or an answer from a
+// session that lost its grant, and the camera stops delivering.
+void SetRateRevokedDuringTheChange() {
+  UseScriptedHost(k30Fps);
+  ScriptedCapture::script() = {S_OK, true, k15Fps};
+  ScriptedCapture::during_rate = [] { host_authorized = false; };
+  ProductionHost host;
+  HRESULT hr = E_FAIL;
+  auto capture = OpenThroughBroker(WebcamWithRates().id, &hr);
+  if (!capture) {
+    Expect(false, "rate: open before a revocation during SetRate", Hex(hr));
+    host_authorized = true;
+    return;
+  }
+  bool reachable = false;
+  hr = capture->SetRate(15, &reachable);
+  const bool reached_device = ScriptedCapture::rate_calls == 1;
+  std::vector<uint8_t> frame(static_cast<size_t>(capture->width) * capture->height * 3 / 2);
+  const HRESULT read = capture->Read(frame.data());
+  Expect(reached_device && FAILED(hr) && capture->frame_duration_ns == k30Fps,
+         "rate: a grant revoked during SetRate fails it and the guest keeps the rate it had",
+         Hex(hr) + ", " + std::to_string(ScriptedCapture::rate_calls.load()) +
+             " device calls, duration " + std::to_string(capture->frame_duration_ns));
+  Expect(FAILED(read), "rate: the camera stops delivering after a grant revoked during SetRate",
+         Hex(read));
+  capture.reset();
+  host_authorized = true;
+}
+
 // A scripted host answering an open with `reply` after the guest's request; true when the
 // guest accepted the reply as an open capture.
 bool OpenFromScriptedHost(const Wire& reply, HRESULT* hr) {
@@ -540,6 +574,25 @@ void GuestRefusesMalformedOpenReply() {
   negative.Put(int64_t{-1});
   const bool opened = OpenFromScriptedHost(negative, &hr);
   Expect(!opened && FAILED(hr), "open: a negative frame duration in the reply is refused",
+         Hex(hr));
+}
+
+// A host of this version never answers S_OK, which carries no capture backend: the guest
+// refuses it, while the same reply with a backend value is accepted (the control).
+void GuestRefusesAnOpenReplyWithoutABackend() {
+  constexpr HRESULT kOpenMfDevice = MAKE_HRESULT(SEVERITY_SUCCESS, FACILITY_ITF, 0x200);
+  const auto reply = [](HRESULT result) {
+    Wire wire;
+    wire.Put(kProtocolVersion).Put(result).Put(int32_t{640}).Put(int32_t{480}).Put(k30Fps);
+    return wire;
+  };
+  HRESULT hr = S_OK;
+  const bool control = OpenFromScriptedHost(reply(kOpenMfDevice), &hr);
+  Expect(control && hr == S_OK, "open: a reply naming its capture backend is accepted (control)",
+         Hex(hr));
+  hr = S_OK;
+  const bool opened = OpenFromScriptedHost(reply(S_OK), &hr);
+  Expect(!opened && hr == E_UNEXPECTED, "open: a reply without a capture backend (S_OK) is refused",
          Hex(hr));
 }
 
@@ -595,7 +648,9 @@ int main() {
   SetRateReachesHostCapture();
   SetRateIsSerializedWithReads();
   SetRateRequiresAdmission();
+  SetRateRevokedDuringTheChange();
   GuestRefusesMalformedOpenReply();
+  GuestRefusesAnOpenReplyWithoutABackend();
   GuestRefusesVersionOneOpenReply();
   HostRefusesVersionOneOpenRequest();
   std::printf("%s: %d failed\n", failures ? "FAIL camera broker rates" : "PASS camera broker rates",
