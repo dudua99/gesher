@@ -336,6 +336,9 @@ public final class CalendarInsertContracts {
 
     static void textAndFolding() {
         equal("a\\\\b\\;c\\,d\\ne\\nf\\ng\tH", CalendarEventIcs.text("a\\b;c,d\ne\r\nf\rg\tH\u0007"), "TEXT escaping");
+        // An unpaired surrogate is not a character: UTF-8 cannot carry it, so it is left out
+        // (Windows' strict UTF-8 conversion would otherwise refuse the whole event).
+        equal("ab\uD83D\uDCC5c", CalendarEventIcs.text("a\uD800b\uD83D\uDCC5c\uDC00"), "unpaired surrogates");
         String ascii = "DESCRIPTION:" + "x".repeat(200);
         String folded = CalendarEventIcs.fold(ascii);
         equal(ascii, folded.replace("\r\n ", ""), "folding is undone by unfolding");
