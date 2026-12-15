@@ -3,9 +3,11 @@
 #
 # Builds <Tree>'s compat/credentials/account_crypto.c (which includes the chooser
 # dialog) as a DLL for a HotSpot JVM, opens it through SystemServer.java and captures
-# it with capture_chooser.exe. Writes <Out>/<en|he>-<Label>-<account|intent>.png
-# (PrintWindow) with a .log beside each holding the capture tool's layout facts, and the
-# same name under <Out>-screen copied from the screen, as the user sees the dialog.
+# it with capture_chooser.exe. Writes <Out>/<en|he>-<Label>-<account|intent>.png copied
+# from the screen, as the user sees the dialog, with a .log beside each holding the
+# capture tool's layout facts, and the PrintWindow capture of the same dialog under the
+# same name in <Out>-printwindow. PrintWindow returns the client area mirrored when
+# DWMWA_NONCLIENT_RTL_LAYOUT is set, so only the screen copies show the real layout.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Tree,
@@ -20,8 +22,8 @@ Add-Type -AssemblyName System.Drawing
 
 $Tree = (Resolve-Path -LiteralPath $Tree).Path
 $work = Join-Path $env:RUNNER_TEMP "chooser-$Label"
-$screenOut = "$Out-screen"
-New-Item -ItemType Directory -Force -Path $work, $Out, $screenOut | Out-Null
+$printOut = "$Out-printwindow"
+New-Item -ItemType Directory -Force -Path $work, $Out, $printOut | Out-Null
 
 function Build-ChooserLibrary {
     $library = Join-Path $work 'chooser.dll'
@@ -66,8 +68,8 @@ function Take-Shot([string] $library, [string] $classes, [string] $locale, [stri
     Remove-Item -LiteralPath "$log.java", "$log.err"
     $lines | ForEach-Object { Write-Host "  $name | $_" }
     if ($captureExit -ne 0) { throw "Capturing $name failed ($captureExit)" }
-    Save-Png $bmp (Join-Path $Out "$name.png")
-    Save-Png $screenBmp (Join-Path $screenOut "$name.png")
+    Save-Png $screenBmp (Join-Path $Out "$name.png")
+    Save-Png $bmp (Join-Path $printOut "$name.png")
     Write-Host "shot $name.png"
 }
 

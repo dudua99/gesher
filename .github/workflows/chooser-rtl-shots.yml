@@ -1,5 +1,5 @@
 # Fork-only UI review: screenshots of the production account chooser and intent chooser
-# (two rows) in English and Hebrew. "before" is upstream main at run time, "after" this
+# (two rows) in English and Hebrew, copied from the screen. "before" is upstream main at run time, "after" this
 # branch (fix/chooser-rtl-layout plus this harness). Published as the draft release
 # chooser-rtl-shots only when every "after" Hebrew shot passes the numeric right-to-left
 # check. "before" Hebrew shots are expected to fail it; their numbers are reported only.
@@ -85,23 +85,25 @@ jobs:
       - name: Right-to-left check of "before" (expected to fail; reported, not gated)
         shell: pwsh
         run: |
-          "before (upstream main $env:BEFORE_SHA):" | Tee-Object -FilePath shots\rtl-check.txt
+          "before (upstream main $env:BEFORE_SHA), copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt
           python check_rtl_shots.py shots\before | Tee-Object -FilePath shots\rtl-check.txt -Append
           "before check exit code: $LASTEXITCODE" | Tee-Object -FilePath shots\rtl-check.txt -Append
           exit 0
-      - name: Right-to-left check of the screen copies (report only)
+      - name: Right-to-left check of the PrintWindow captures (report only)
+        # PrintWindow mirrors the client area of a window with DWMWA_NONCLIENT_RTL_LAYOUT,
+        # so these numbers show the capture artifact, not the layout the user sees.
         shell: pwsh
         run: |
           foreach ($label in 'before', 'after') {
-            "$label, copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt -Append
-            python check_rtl_shots.py "shots\$label-screen" | Tee-Object -FilePath shots\rtl-check.txt -Append
+            "$label, PrintWindow captures (not what the user sees):" | Tee-Object -FilePath shots\rtl-check.txt -Append
+            python check_rtl_shots.py "shots\$label-printwindow" | Tee-Object -FilePath shots\rtl-check.txt -Append
           }
           exit 0
       - name: Right-to-left check of "after" (gates publishing)
         id: rtl
         shell: pwsh
         run: |
-          "after ($env:GITHUB_REPOSITORY $env:AFTER_SHA):" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          "after ($env:GITHUB_REPOSITORY $env:AFTER_SHA), copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt -Append
           $png = @(Get-ChildItem shots\after -Filter *.png)
           $hebrew = @($png | Where-Object Name -like 'he-*').Count
           "after shots: $($png.Count) PNG ($hebrew Hebrew)" | Tee-Object -FilePath shots\rtl-check.txt -Append
@@ -116,7 +118,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           $notes = @(
-            "Account and intent chooser screenshots for UI review (PrintWindow, windows-2022).",
+            "Account and intent chooser screenshots for UI review (copied from the screen, windows-2022).",
             "before: gesher-runtime/gesher main $env:BEFORE_SHA",
             "after: $env:GITHUB_REPOSITORY $env:AFTER_SHA",
             "run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
