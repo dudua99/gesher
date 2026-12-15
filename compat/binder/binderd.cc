@@ -358,7 +358,8 @@ std::map<ProtectedIdentity, peer::Registry::Lease, std::owner_less<ProtectedIden
         identity->role() == gesher::binder::PeerRole::kOperator ? peer::Role::kOperator :
         identity->uid() >= 10000 ? peer::Role::kApplication : peer::Role::kServiceManager;
     auto adapter = std::shared_ptr<peer::Peer>(new peer::Peer{std::move(process), generation, role,
-        identity->uid(), gesher::shared_storage_broker::InstallationFromAuthority(identity->installation()), identity->package()});
+        identity->uid(), gesher::shared_storage_broker::InstallationFromAuthority(identity->installation()), identity->package(),
+        std::nullopt});
     g_private_adapters.emplace(identity, adapter);
     return adapter;
   }
@@ -2231,7 +2232,7 @@ void ServeLaunchAuthority(HANDLE endpoint, ULONG launcher_pid,
   launch::Request request;
   while (launch::Transfer(endpoint, &request, sizeof(request), false)) {
     gesher::process_identity::Principal sender;
-    if (request.magic != 0x474c4152 || request.version != 2 ||
+    if (request.magic != 0x474c4152 || request.version != launch::kVersion ||
         !gesher::process_identity::ReadPipePrincipal(endpoint, &sender) || !(sender == authority) ||
         (system && !g_peer_registry->Live(system))) {
       break;
@@ -2257,12 +2258,16 @@ void ServeLaunchAuthority(HANDLE endpoint, ULONG launcher_pid,
         const bool package_allowed = package_end != request.package.end() &&
             (package.empty() || (system && (isolated_app || unisolated_app) &&
               gesher::shared_storage_broker::ValidPackage(package)));
-        if (role_allowed && sid_matches && package_allowed &&
+        // Zero is "no policy"; a non-zero word must be a well-formed application policy.
+        const auto launch_policy = gesher::android_connect::LaunchPolicy::Unpack(request.launch_policy);
+        const bool policy_allowed = request.launch_policy == 0 ||
+            (launch_policy && (isolated_app || unisolated_app));
+        if (role_allowed && sid_matches && package_allowed && policy_allowed &&
             (!network_job || (isolated_app && !g_record_only)) &&
             (request.role != peer::Role::kLauncher || request.pid == launcher_pid)) {
           accepted = g_peer_registry->Enroll(std::move(process), request.pid, request.birth,
               request.role, request.uid, request.installation,
-              isolated_app ? container : nullptr, package);
+              isolated_app ? container : nullptr, package, launch_policy);
 #ifdef GESHER_PROTECTED_BINDER
           if (accepted && isolated_app && !g_record_only) {
             const auto admitted = g_peer_registry->FindGeneration(request.pid, request.birth, peer::Role::kApplication);

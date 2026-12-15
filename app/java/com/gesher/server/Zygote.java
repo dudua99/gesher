@@ -66,7 +66,7 @@ public final class Zygote {
     private static native int nativeSpawnProtectedApp(String commandLine, String[] setEnv,
             String[] unsetEnv, String logPath, String container, String displayName,
             String[] capabilities, int uid, long installHigh, long installLow, long startSeq,
-            long codePin, boolean unisolatedApproved);
+            long codePin, boolean unisolatedApproved, int launchPolicy);
     private static native int nativePrepareProtectedIsolation(String packageName, long high, long low, boolean desktop);
     private static native int nativeCommitProtectedIsolation(String packageName, long high, long low, boolean desktop);
     private static native boolean nativeRetireProtectedInstallation(String packageName, long high, long low);
@@ -250,19 +250,20 @@ public final class Zygote {
 
     static int spawnProtectedApp(String commandLine, List<String> setEnv, String logPath,
             String container, List<String> capabilities, ApkPackage pkg, long startSeq,
-            StandaloneInput code) {
+            StandaloneInput code, int launchPolicy) {
         return spawnControlledApp(commandLine, setEnv, logPath, container, capabilities,
-                pkg, startSeq, code, false);
+                pkg, startSeq, code, false, launchPolicy);
     }
 
     static int spawnUnisolatedApprovedApp(String commandLine, List<String> setEnv, String logPath,
-            ApkPackage pkg, long startSeq) {
-        return spawnControlledApp(commandLine, setEnv, logPath, "", List.of(), pkg, startSeq, null, true);
+            ApkPackage pkg, long startSeq, int launchPolicy) {
+        return spawnControlledApp(commandLine, setEnv, logPath, "", List.of(), pkg, startSeq, null, true,
+                launchPolicy);
     }
 
     private static int spawnControlledApp(String commandLine, List<String> setEnv, String logPath,
             String container, List<String> capabilities, ApkPackage pkg, long startSeq,
-            StandaloneInput code, boolean unisolatedApproved) {
+            StandaloneInput code, boolean unisolatedApproved, int launchPolicy) {
         if (code != null && code.pin == 0) {
             throw new IllegalStateException("The protected APK lease is closed");
         }
@@ -271,7 +272,7 @@ public final class Zygote {
                 new String[] {"GESHER_BINDER_UID"}, windowsPath(logPath), container,
                 pkg.packageName, capabilities.toArray(new String[0]), pkg.uid(),
                 owner.getMostSignificantBits(), owner.getLeastSignificantBits(), startSeq,
-                code != null ? code.pin : 0, unisolatedApproved);
+                code != null ? code.pin : 0, unisolatedApproved, launchPolicy);
         if (pid <= 0) {
             throw new IllegalStateException("Protected launch failed for "
                     + pkg.packageName + " with Win32 error " + (-pid));
