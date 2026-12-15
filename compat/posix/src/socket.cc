@@ -159,24 +159,15 @@ bool IsAbstractName(const ws::Address& address) {
   return address.family == ws::Family::kUnix && address.data_len != 0 && address.data[0] == 0;
 }
 
-// The TEMP directory the process was launched with (the protected runtime
-// sets it per application), or GetTempPath's choice without one.
-std::wstring TemporaryDirectory() {
-  wchar_t buffer[MAX_PATH + 1];
-  DWORD length = GetEnvironmentVariableW(L"TEMP", buffer, MAX_PATH + 1);
-  if (length == 0 || length > MAX_PATH) length = GetTempPathW(MAX_PATH + 1, buffer);
-  if (length == 0 || length > MAX_PATH) return {};
-  return std::wstring(buffer, length);
-}
-
 // This process's abstract namespace (abstract_unix.h): its TEMP directory,
-// keyed by the application's launch identity. Fixed at first use, so a
-// later change of the environment cannot move a process's names.
+// keyed by the application's launch identity. Both come from the identity
+// frozen before guest code runs (storage_policy.cc), never from the mutable
+// process environment, so a guest cannot move its names into another
+// application's namespace.
 const abstract_unix::Scope& AbstractScope() {
   static const abstract_unix::Scope scope = [] {
-    const char* package = getenv("GESHER_APP_PACKAGE");
-    return abstract_unix::ScopeFor(TemporaryDirectory(), package != nullptr ? package : "",
-                                   gesher::ExternalStorageDataRoot());
+    const gesher::AbstractNamespaceIdentity identity = gesher::ExternalStorageAbstractNamespaceIdentity();
+    return abstract_unix::ScopeFor(identity.temp_directory, identity.package, identity.data_root);
   }();
   return scope;
 }
@@ -229,6 +220,21 @@ void ReportAbstractName(ws::SocketDescription& description, bool peer, ws::Addre
   std::lock_guard<std::mutex> lock(description.error_mutex);
   const ws::Address& abstract = peer ? description.abstract_peer : description.abstract_local;
   if (abstract.family == ws::Family::kUnix) *address = abstract;
+}
+
+// A connection accepted from a listener bound to an abstract name has that
+// name as its own (getsockname on Linux reports the listener's address), whole
+// and with its exact length. Winsock knows only the hidden socket file. Only
+// the listener owns the reservation; this copies the public name, never it.
+void InheritAbstractName(ws::SocketDescription& listener, ws::SocketDescription& accepted) {
+  ws::Address name;
+  {
+    std::lock_guard<std::mutex> lock(listener.error_mutex);
+    name = listener.abstract_local;
+  }
+  if (name.family != ws::Family::kUnix) return;
+  std::lock_guard<std::mutex> lock(accepted.error_mutex);
+  accepted.abstract_local = name;
 }
 
 // An AF_UNIX name is a path (path.cc): the names under /dev and /proc are
@@ -368,20 +374,9 @@ static std::atomic<int> g_inet_allowed{-1};
 static std::atomic<int> g_token_inet_allowed{-1};
 
 namespace gesher {
-int ConnectWithObserver(int fd, const void* raw, uint32_t length, ConnectObserver observer, void* context) {
-  SocketFd state;
-  if (!Lookup(fd, &state)) return -1;
-  if (state.description->netlink) {
-    return gesher::NetlinkConnect(*state.description->netlink, raw, length);
-  }
-  ws::Address address;
-  if (!ToAddress(static_cast<const sockaddr*>(raw), length, &address)) return -1;
-  if (IsAbstractName(address)) {
-    // Before the connection exists: getpeername reports it only once
-    // Winsock reports a peer.
-    std::lock_guard<std::mutex> lock(state.description->error_mutex);
-    state.description->abstract_peer = address;
-  }
+// connect to `address`, as the application gave it (a name, abstract or not).
+static int ConnectToAddress(int fd, SocketFd& state, ws::Address address, ConnectObserver observer,
+                            void* context) {
   const bool managed_unix = state.description->shared && address.family == ws::Family::kUnix &&
       address.data_len != 0 && gesher::ManagedUnixAvailable();
   if (!MapUnixPath(&address, false, managed_unix)) return -1;
@@ -508,6 +503,34 @@ int ConnectWithObserver(int fd, const void* raw, uint32_t length, ConnectObserve
   }
   if (observer) observer(state.socket, result, saved, context);
   errno = saved;
+  return result;
+}
+
+// The abstract name getpeername reports (ReportAbstractName) follows the peer
+// the socket really has. A connect that made or began one replaces it with
+// the name just connected to, or clears it for a pathname or a disconnect; a
+// connect that did nothing (refused, EISCONN, EALREADY, a bad name) leaves
+// the socket's peer, and so this name, as it was.
+static void RecordAbstractPeer(ws::SocketDescription& description, const ws::Address& requested,
+                               int result, int error) {
+  if (result != 0 && error != EINPROGRESS && error != EINTR) return;
+  std::lock_guard<std::mutex> lock(description.error_mutex);
+  description.abstract_peer = IsAbstractName(requested) ? requested : ws::Address{};
+}
+
+int ConnectWithObserver(int fd, const void* raw, uint32_t length, ConnectObserver observer, void* context) {
+  SocketFd state;
+  if (!Lookup(fd, &state)) return -1;
+  if (state.description->netlink) {
+    return gesher::NetlinkConnect(*state.description->netlink, raw, length);
+  }
+  ws::Address address;
+  if (!ToAddress(static_cast<const sockaddr*>(raw), length, &address)) return -1;
+  const ws::Address requested = address;
+  const int result = ConnectToAddress(fd, state, address, observer, context);
+  const int error = errno;
+  RecordAbstractPeer(*state.description, requested, result, error);
+  errno = error;
   return result;
 }
 }  // namespace gesher
@@ -844,6 +867,10 @@ int accept4(int fd, struct sockaddr* addr, socklen_t* len, int flags) {
   if (named) peer = {ws::Family::kUnix};
   FromAddress(peer, addr, len);
   const int accepted = RegisterNew(s, (flags & SOCK_NONBLOCK) != 0);
+  if (accepted >= 0) {
+    SocketFd child;
+    if (gesher::LookupSocket(accepted, &child)) InheritAbstractName(*state.description, *child.description);
+  }
   if (accepted >= 0 && retained) {
     SocketFd child;
     if (!gesher::LookupSocket(accepted, &child) || ws::AttachDatagramRelay(s, child.description) < 0) {
