@@ -216,9 +216,7 @@ final class IntentChooser {
         ApkPackage code = pm.get(info.packageName);
         if (code == null) return false;
         if (options.size() == MAX_OPTIONS) throw new IllegalArgumentException("Too many chooser options");
-        ApplicationInfo callerInfo = pm.getApplicationInfo(caller == null ? "android" : caller, 0, 0);
-        if (callerInfo == null) throw new SecurityException("Chooser caller package was removed");
-        Intent launch = prepare(base, chooser, callerInfo);
+        Intent launch = prepare(base, chooser, callerInfo(pm, caller));
         Bundle replacements = chooser.getBundleExtra(Intent.EXTRA_REPLACEMENT_EXTRAS);
         if (replacements != null) {
             Bundle extras = replacements.getBundle(info.packageName);
@@ -227,6 +225,12 @@ final class IntentChooser {
         options.add(new Option(launch, ri, code, base instanceof LabeledIntent
                 ? ((LabeledIntent)base).getNonLocalizedLabel() : null));
         return true;
+    }
+
+    private static ApplicationInfo callerInfo(PackageManagerService pm, String caller) {
+        ApplicationInfo callerInfo = pm.getApplicationInfo(caller == null ? "android" : caller, 0, 0);
+        if (callerInfo == null) throw new SecurityException("Chooser caller package was removed");
+        return callerInfo;
     }
 
     static boolean eligible(PackageManagerService pm, String caller, ActivityInfo info) {

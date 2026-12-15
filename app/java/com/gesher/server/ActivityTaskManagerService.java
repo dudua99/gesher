@@ -1462,17 +1462,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                 boolean launched = false;
                 try {
                     // A modal host dialog must not block the caller's Binder/UI thread.
-                    // Wait for onPause, bounded like Android's pause timeout.
-                    synchronized (ActivityTaskManagerService.this) {
-                        long until = SystemClock.uptimeMillis() + 500;
-                        while (choice.active() && choice.covered != null && choice.covered.state == State.PAUSING) {
-                            long left = until - SystemClock.uptimeMillis();
-                            if (left <= 0) break;
-                            try { ActivityTaskManagerService.this.wait(left); }
-                            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return; }
-                        }
-                    }
-                    if (!choice.active()) return;
+                    if (!awaitCoveredPause(choice)) return;
                     String[] labels = new String[request.options.size()];
                     boolean[] enabled = new boolean[labels.length];
                     for (int i = 0; i < labels.length; ++i) {
@@ -1495,6 +1485,27 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             finishIntentChoice(choice, false);
             throw failure;
         }
+    }
+
+    /**
+     * Waits for the covered activity's onPause before host UI covers it, bounded like
+     * Android's pause timeout. False when the choice ended or the worker was interrupted.
+     */
+    private boolean awaitCoveredPause(IntentChoice choice) {
+        synchronized (this) {
+            long until = SystemClock.uptimeMillis() + 500;
+            while (choice.active() && choice.covered != null && choice.covered.state == State.PAUSING) {
+                long left = until - SystemClock.uptimeMillis();
+                if (left <= 0) break;
+                try {
+                    wait(left);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+        }
+        return choice.active();
     }
 
     private int launchIntentChoice(IntentChoice choice, int index, ActivityRecord[] started) {
