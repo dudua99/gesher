@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Manual probe of "Add to calendar" (tests/uri-handlers/HUMAN_TEST.md, calendar section):
-     each activity starts one CalendarContract insert the way apps do, reports on stdout
-     ("calendarinsert: ...") and finishes. It has no UI of its own; what appears is the
-     Windows calendar app, or Gesher's chooser for the chooser case. Launch one with
-     gesher-app launch calendarinsert.apk --activity .Name (see HUMAN_TEST.md). -->
+<!-- Manual probe of "Add to calendar": each activity starts one CalendarContract insert
+     the way apps do, reports on stdout ("calendarinsert: ...") and finishes. It has no UI
+     of its own; what appears is the Windows calendar app, or Gesher's chooser for the
+     chooser case. Start one with gesher-app's launch command and its activity option,
+     naming the activity (for example .ChooserActivity). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gesher.calendarinsert"
     android:versionCode="1"
