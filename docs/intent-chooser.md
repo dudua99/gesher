@@ -106,7 +106,9 @@ actions require further contracts. A request using one of these nonempty feature
 returns `START_INTENT_NOT_RESOLVED`. Empty or null optional arrays do not request a
 feature. No requested application step is silently skipped. Native Windows share
 applications and the external browser adapter have no Android activity/result/grant
-owner and are not offered as installed Android targets.
+owner and are not offered as installed Android targets. Windows' own Share UI is
+offered separately, as a system choice of a `SEND`/`SEND_MULTIPLE` chooser that
+reports no component ([windows-share.md](windows-share.md)).
 
 ## Validation
 

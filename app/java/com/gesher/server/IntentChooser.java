@@ -72,8 +72,16 @@ final class IntentChooser {
          * goes to the host picker with the chooser caller's own result route.
          */
         final boolean documentPicker;
+        /**
+         * Windows' Share UI for a SEND/SEND_MULTIPLE target ({@link WindowsShare}). It has
+         * no Android component either: nothing is launched, no chosen-component callback
+         * is sent, and {@link #intent} is the target as an Android row would launch it
+         * (prepare: the framework's SEND migration and URI-grant flags).
+         */
+        final boolean windowsShare;
         Option(Intent intent, ResolveInfo resolved, ApkPackage code, CharSequence suppliedLabel) {
             this.documentPicker = false;
+            this.windowsShare = false;
             this.intent = intent;
             this.info = new ActivityInfo(resolved.activityInfo);
             this.component = new ComponentName(info.packageName, info.name);
@@ -85,20 +93,27 @@ final class IntentChooser {
             this.label = text(display, info.name, 1200) + " (" + info.packageName + ")"
                     + (suspended() ? " — suspended" : "");
         }
-        private Option(Intent documentIntent, String label) {
-            this.documentPicker = true;
-            this.intent = documentIntent;
+        private Option(Intent hostIntent, String label, boolean documentPicker, boolean windowsShare) {
+            this.documentPicker = documentPicker;
+            this.windowsShare = windowsShare;
+            this.intent = hostIntent;
             this.component = null;
             this.code = null;
             this.info = null;
             this.label = label;
+        }
+        static Option documentPicker(Intent target, String label) {
+            return new Option(target, label, true, false);
+        }
+        static Option windowsShare(Intent preparedTarget, String label) {
+            return new Option(preparedTarget, label, false, true);
         }
         boolean suspended() {
             return info != null && info.applicationInfo != null
                     && (info.applicationInfo.flags & ApplicationInfo.FLAG_SUSPENDED) != 0;
         }
         boolean current(PackageManagerService pm, String caller) {
-            if (documentPicker) return true;
+            if (documentPicker || windowsShare) return true;
             synchronized (pm) {
                 if (suspended() || code == null || pm.get(component.getPackageName()) != code
                         || pm.isRemovalPending(component.getPackageName())) return false;
@@ -129,6 +144,12 @@ final class IntentChooser {
     /** pickerAvailable: the host document dialog backend can open, so it may be offered. */
     IntentChooser(PackageManagerService pm, String caller, Intent incoming,
             android.content.ContentResolver resolver, boolean pickerAvailable) {
+        this(pm, caller, incoming, resolver, pickerAvailable, false);
+    }
+
+    /** shareAvailable: Windows' Share UI can open, so a SEND target may offer it. */
+    IntentChooser(PackageManagerService pm, String caller, Intent incoming,
+            android.content.ContentResolver resolver, boolean pickerAvailable, boolean shareAvailable) {
         this.resolver = resolver;
         chooser = snapshot(incoming);
         Object raw = chooser.getExtra(Intent.EXTRA_INTENT);
@@ -182,9 +203,17 @@ final class IntentChooser {
         // document request's choices, not only a fallback when no app resolves.
         if (pickerTarget != null) {
             if (options.size() == MAX_OPTIONS) throw new IllegalArgumentException("Too many chooser options");
-            options.add(new Option(pickerTarget, android.provider.MediaStore.ACTION_PICK_IMAGES
+            options.add(Option.documentPicker(pickerTarget, android.provider.MediaStore.ACTION_PICK_IMAGES
                     .equals(pickerTarget.getAction()) ? "Photos and videos (Windows file picker)"
                     : "Files (Windows file picker)"));
+        }
+        // Windows' own share targets follow the Android ones, as the sharesheet's system
+        // actions do. A chosen-component callback does not withhold it: like the copy
+        // action, it simply has no component to report (ChooserActivity.maybeSendShareResult).
+        if (shareAvailable && WindowsShare.payload(target) != null) {
+            if (options.size() == MAX_OPTIONS) throw new IllegalArgumentException("Too many chooser options");
+            options.add(Option.windowsShare(prepare(target, chooser, callerInfo(pm, caller)),
+                    WindowsShare.label()));
         }
         autoLaunch = shouldAutoLaunch(chooser, options);
     }

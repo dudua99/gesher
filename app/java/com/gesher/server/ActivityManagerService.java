@@ -430,6 +430,40 @@ public final class ActivityManagerService extends IActivityManager.Default {
      * the creator, whose identity still controls activity and URI-grant admission. */
     android.content.ContentResolver mimeResolver(ApplicationInfo creator,
             ActivityTaskManagerService.ProcessRecord process) {
+        return serverResolver(creator, process, false);
+    }
+
+    /**
+     * The streams of a Windows Share (docs/windows-share.md), read with the platform's
+     * provider authority as Android's chooser reads a forwarded share. The caller
+     * (ActivityTaskManagerService.shareIntentChoice) has already checked that the
+     * creator could grant read access to each URI; nothing else may use this.
+     */
+    WindowsShare.Streams shareStreams(ApplicationInfo creator,
+            ActivityTaskManagerService.ProcessRecord process) {
+        android.content.ContentResolver resolver = serverResolver(creator, process, true);
+        return new WindowsShare.Streams() {
+            @Override public java.io.InputStream open(Uri uri) throws java.io.IOException {
+                return resolver.openInputStream(uri);
+            }
+            @Override public String displayName(Uri uri) {
+                try (android.database.Cursor cursor = resolver.query(uri,
+                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null)) {
+                    return cursor != null && cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getString(0) : null;
+                } catch (RuntimeException unavailable) {
+                    return null;  // the name is presentation; the file then gets a generic one
+                }
+            }
+            @Override public String type(Uri uri) {
+                try { return resolver.getType(uri); }
+                catch (RuntimeException unavailable) { return null; }
+            }
+        };
+    }
+
+    /** streams: unstable acquisition (file descriptors) is served by stable connections. */
+    private android.content.ContentResolver serverResolver(ApplicationInfo creator,
+            ActivityTaskManagerService.ProcessRecord process, boolean streams) {
         ApplicationInfo info = mPm.getApplicationInfo("android", 0, 0);
         // The caller process owns only the temporary provider reference, not the
         // lookup authority. Release it before showing or launching any choice.
@@ -472,13 +506,16 @@ public final class ActivityManagerService extends IActivityManager.Default {
                 return true;
             }
             @Override protected android.content.IContentProvider acquireUnstableProvider(android.content.Context context, String authority) {
-                throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                if (!streams) throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                return acquireProvider(context, authority);
             }
             @Override public boolean releaseUnstableProvider(android.content.IContentProvider provider) {
-                throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                if (!streams) throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                return releaseProvider(provider);
             }
             @Override public void unstableProviderDied(android.content.IContentProvider provider) {
-                throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                if (!streams) throw new UnsupportedOperationException("MIME resolution uses stable provider acquisition");
+                // A stable connection's death is handled by the provider registry.
             }
         };
     }
