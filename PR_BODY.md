@@ -36,8 +36,8 @@ Foundation capture already reports in process.
 
 | | Before | After |
 |---|---|---|
-| `getOutputMinFrameDuration` per size | the guest's `Device` had no durations | the same value as in process (the devices track requires 640x480 33333334, 320x240 33333334 for the test camera) |
-| `CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES` | not derived from the device's rates | the same ranges as in process (the devices track requires `[[15, 30], [30, 30]]` for the test camera) |
+| `getOutputMinFrameDuration` per size | the guest's `Device` had no durations | the same value as in process (in process, the devices track requires 640x480 33333334, 320x240 33333334 for the test camera) |
+| `CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES` | not derived from the device's rates | the same ranges as in process (in process, the devices track requires `[[15, 30], [30, 30]]` for the test camera) |
 | `CONTROL_AE_TARGET_FPS_RANGE` in a request | `WindowsCamera.setFrameRate` got `E_NOTIMPL`; the device rate never changed | the host's capture runs `Capture::SetRate`; the result's HRESULT, reachability and the new frame duration come back |
 | frame duration at open | unknown (0); `SENSOR_FRAME_DURATION` in results fell back to `CameraService.FRAME_DURATION_NS` (33333333) whatever the device ran at | the duration the host's capture was configured at, then the one each rate change reports; unknown stays 0 (and results keep that fallback, unchanged) |
 
@@ -103,12 +103,37 @@ Truthfulness: no rate is reported that Windows did not state; unknown stays 0; a
   `--source-ref upstream/main` is the negative control.
 - CI: Linux `media` group runs it with ASan/UBSan; `windows-host-contracts` builds it with
   `cl /nologo /std:c++17 /EHsc /W4 /WX` and runs it.
-- `tests/windows/tracks/58-devices.ps1`: devices.apk runs once more on a device started
-  with `GESHER_SANDBOX=appcontainer`, so the test camera is reached through the broker,
-  and must show `CameraTestCheck`'s lines (including `0 min frame durations 640x480
-  33333334, 320x240 33333334, AE target FPS ranges [[15, 30], [30, 30]]`) and the open's
-  `frame duration 33333334 ns`. The app's log is cleared first so the unprotected run's
-  lines cannot satisfy it.
+- `tests/windows/tracks/58-devices.ps1` is unchanged (still the reviewed blob
+  `91f72a31`). An earlier commit on this branch added a run of devices.apk on a device
+  started with `GESHER_SANDBOX=appcontainer`; it is removed again in 08377f63, see
+  "Protected full-app run in CI" below.
+
+### Protected full-app run in CI (decision)
+
+The block crashed the app before it reached the camera, on the fix branch and on the
+test-only branch alike (run 49542706807 jobs `test-services`, run 49542710867 job
+152570201545):
+
+```
+E dalvikvm.exe: image_space.cc:2153 Error reading named image component header for /a/_temp/gesher-root/system/framework/boot.art, error: Unable to open file "/a/_temp/gesher-root/system/framework/x86_64/boot.art" for reading image header
+E dalvikvm.exe: image_space.cc:3432 Could not create image space with image file '/a/_temp/gesher-root/system/framework/boot.art:/a/_temp/gesher-root/system/framework/*'. Attempting to fall back to imageless running. [...]
+F dalvikvm.exe: image_space.cc:3439 gesher: GESHER_REQUIRE_BOOT_IMAGE is set and the boot image did not load
+system_server: process 1772 for com.gesher.devices exited before attaching (exit code -1073740791)
+```
+
+What was checked (bounded): `run-tests.ps1` already copies `framework/x86_64/*` into
+`<root>/system/framework/x86_64`, which is the preparation `AppContainerPoc.ps1` does, so
+that preparation does not cover it. The system server granted `gesherRuntimeFiles` on
+`ANDROID_ROOT` and the other runtime directories without error (`AppSandbox.grantCapability`
+throws on a failed grant, and none was logged), and the non-sandboxed processes of the same
+device load the same image (`boot image loaded: 5 spaces`). The remaining causes (for
+example what the contained process needs above `ANDROID_ROOT` in the runner's
+`D:\a\_temp`, which the installed runtime under Program Files does not hit) can only be
+told apart on Windows, and no track on `main` starts a full app in an AppContainer
+(`53-sandbox.ps1` runs probes only). So the block is removed rather than kept with a
+preparation that cannot be shown to work; the broker is covered by the host test in both
+directions of the wire (version 2), and the protected app run is a manual step on the
+installed protected runtime (HUMAN_TEST.md step 3). No existing check was changed.
 
 ### Validation (real output)
 
@@ -147,7 +172,7 @@ FAIL  version: the host refuses a version-1 open request without opening the cam
 FAIL camera broker rates: 13 failed
 ```
 
-After (8e35c4e0):
+After (08377f63; `brokered_camera.cc` is the same as at the fix commit 8e35c4e0):
 
 ```
 $ python3 tools/test_camera_broker_rates.py --sanitize
@@ -199,8 +224,9 @@ Windows CI (fork): workflow_dispatch runs of `ci.yml`, step "Camera frame rates 
 
 - No physical camera: neither the host test nor CI has one. The rates of a real webcam
   through the broker are in HUMAN_TEST.md.
-- The protected run in `58-devices.ps1` was not run here (no Windows). It assumes the
-  devices.apk CAMERA grant made earlier in the track persists across the device restart.
+- A full protected app run in CI: removed (see the decision above; observed 0xC0000409
+  after `Unable to open file ".../system/framework/x86_64/boot.art"`). A protected app's
+  view of the rates end to end is only in HUMAN_TEST.md step 3, on the installed runtime.
 - The `cl /W4 /WX` build and the Windows named-pipe run depend on the fork's
   `windows-host-contracts` job (see above); they were not run locally.
 - Mixed versions were exercised with scripted version-1 peers, not with an old binderd.
