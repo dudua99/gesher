@@ -45,12 +45,14 @@ struct LaunchPolicy {
     return static_cast<uint32_t>(app_class) << 16 | seinfo_target_sdk;
   }
 
-  // Zero means "no policy"; anything malformed is refused, never guessed.
+  // Zero means "no policy"; anything malformed is refused, never guessed. Target
+  // SDK 0 is valid (the manifest default of old applications, untrusted_app_25);
+  // the class bits are nonzero, so such a word is never the "no policy" zero.
   static constexpr std::optional<LaunchPolicy> Unpack(uint32_t word) {
     const uint32_t app_class = word >> 16;
     const uint32_t target_sdk = word & 0xffff;
     if (app_class < static_cast<uint32_t>(AppClass::kOrdinary) ||
-        app_class > static_cast<uint32_t>(AppClass::kIsolated) || target_sdk == 0) {
+        app_class > static_cast<uint32_t>(AppClass::kIsolated)) {
       return std::nullopt;
     }
     return LaunchPolicy{static_cast<AppClass>(app_class), static_cast<uint16_t>(target_sdk)};

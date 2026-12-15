@@ -60,12 +60,17 @@ final class AndroidLaunchPolicy {
         return gms ? GMS_CORE : PRIVILEGED;
     }
 
-    /** The wire form: class in bits 16-23, target SDK in bits 0-15. */
+    /**
+     * The wire form: class in bits 16-23, target SDK in bits 0-15. Target SDK 0 is valid: it is
+     * the manifest default ({@code ParsingUtils.DEFAULT_TARGET_SDK_VERSION}) of old applications,
+     * which {@code SELinuxMMAC} puts in seinfo unclamped and {@code seapp_contexts} maps to
+     * {@code untrusted_app_25}. The class bits are never zero, so the word is never "no policy".
+     */
     static int pack(int appClass, int targetSdk) {
         if (appClass < ORDINARY || appClass > GMS_CORE) {
             throw new IllegalArgumentException("Unknown app class " + appClass);
         }
-        if (targetSdk < 1 || targetSdk > 0xffff) {
+        if (targetSdk < 0 || targetSdk > 0xffff) {
             throw new IllegalArgumentException("Invalid target SDK " + targetSdk);
         }
         return appClass << 16 | targetSdk;
