@@ -157,6 +157,53 @@ std::wstring StringResult(winrt::IInspectable* operation, HRESULT* hr) {
   return value;
 }
 
+// Windows.ApplicationModel.DataTransfer.StandardDataFormats' statics; IID and vtable
+// order from the SDK metadata (llvm-mingw windows.applicationmodel.datatransfer.h).
+struct IStandardDataFormatsStatics : public winrt::IInspectable {
+  virtual HRESULT STDMETHODCALLTYPE get_Text(winrt::HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Uri(winrt::HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Html(winrt::HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Rtf(winrt::HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Bitmap(winrt::HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_StorageItems(winrt::HSTRING* value) = 0;
+};
+constexpr IID IID_IStandardDataFormatsStatics = {
+    0x7ed681a1, 0xa880, 0x40c9, {0xb4, 0xed, 0x0b, 0xee, 0x1e, 0x15, 0xf5, 0x49}};
+
+// The format names as Windows defines them, so no literal decides the check.
+struct Formats {
+  std::wstring text, uri, html, bitmap, storage_items;
+};
+
+bool StandardFormats(Formats* formats) {
+  IStandardDataFormatsStatics* statics = nullptr;
+  HRESULT hr = winrt::GetActivationFactory(L"Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+                                           IID_IStandardDataFormatsStatics,
+                                           reinterpret_cast<void**>(&statics));
+  if (FAILED(hr)) return false;
+  auto read = [&](HRESULT (STDMETHODCALLTYPE IStandardDataFormatsStatics::*get)(winrt::HSTRING*),
+                  std::wstring* out) {
+    winrt::HSTRING value = nullptr;
+    if (SUCCEEDED(hr)) hr = (statics->*get)(&value);
+    if (SUCCEEDED(hr)) *out = winrt::StringOf(value);
+    winrt::DeleteString(value);
+  };
+  read(&IStandardDataFormatsStatics::get_Text, &formats->text);
+  read(&IStandardDataFormatsStatics::get_Uri, &formats->uri);
+  read(&IStandardDataFormatsStatics::get_Html, &formats->html);
+  read(&IStandardDataFormatsStatics::get_Bitmap, &formats->bitmap);
+  read(&IStandardDataFormatsStatics::get_StorageItems, &formats->storage_items);
+  statics->Release();
+  return SUCCEEDED(hr);
+}
+
+// StorageFile reports long paths; GetTempPathW may give an 8.3 short form.
+std::wstring LongPath(const std::wstring& path) {
+  wchar_t buffer[MAX_PATH];
+  DWORD length = GetLongPathNameW(path.c_str(), buffer, MAX_PATH);
+  return length > 0 && length < MAX_PATH ? std::wstring(buffer, length) : path;
+}
+
 bool Contains(abi::IDataPackageView* view, const wchar_t* format) {
   winrt::HSTRING name = nullptr;
   if (FAILED(winrt::CreateString(format, wcslen(format), &name))) return false;
@@ -164,6 +211,10 @@ bool Contains(abi::IDataPackageView* view, const wchar_t* format) {
   HRESULT hr = view->Contains(name, &present);
   winrt::DeleteString(name);
   return SUCCEEDED(hr) && present;
+}
+
+bool Contains(abi::IDataPackageView* view, const std::wstring& format) {
+  return Contains(view, format.c_str());
 }
 
 std::wstring TempFile(const wchar_t* name, const char* bytes) {
@@ -222,9 +273,11 @@ void FilledPackage() {
   }
   Check(SUCCEEDED(hr), "The package has a view");
   if (SUCCEEDED(hr)) {
-    Check(Contains(view, L"Text") && Contains(view, L"HTML Format") &&
-              Contains(view, L"StorageItems") && !Contains(view, L"UniformResourceLocatorW") &&
-              !Contains(view, L"Bitmap"),
+    Formats formats;
+    Check(StandardFormats(&formats), "Windows names its standard data formats");
+    Check(Contains(view, formats.text) && Contains(view, formats.html) &&
+              Contains(view, formats.storage_items) && !Contains(view, formats.uri) &&
+              !Contains(view, formats.bitmap),
           "Exactly the supplied formats are present (no URI or bitmap is invented)");
     winrt::IInspectable* properties = nullptr;
     abi::IDataPackagePropertySetView* titled = nullptr;
@@ -273,8 +326,10 @@ void FilledPackage() {
     if (SUCCEEDED(s) && size == 1) s = items->GetAt(0, &item);
     winrt::HSTRING item_path = nullptr;
     if (SUCCEEDED(s) && item != nullptr) s = item->get_Path(&item_path);
-    Check(SUCCEEDED(s) && size == 1 && _wcsicmp(winrt::StringOf(item_path).c_str(), path.c_str()) == 0,
+    const std::wstring shared = winrt::StringOf(item_path);
+    Check(SUCCEEDED(s) && size == 1 && _wcsicmp(LongPath(shared).c_str(), LongPath(path).c_str()) == 0,
           "The storage item is the shared copy");
+    if (FAILED(s) || size != 1) printf("storage items: 0x%08lx, %u\n", static_cast<unsigned long>(s), size);
     winrt::DeleteString(item_path);
     winrt::Release(item);
     winrt::Release(items);
