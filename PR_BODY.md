@@ -146,7 +146,11 @@ This push: no application-visible change. The launch wires carry one more word.
   `binder_protected_bootstrap_test` extended.
 
 Commits: f8fd4c2 (test), d5e90c7 (policy), 5ecaf0a (test), 2df615d (refactor,
-unprotected), ff5b7f4 (test), f53fe51 (refactor, protected).
+unprotected), ff5b7f4 (test), f53fe51 (refactor, protected), 854e3a8 (CI step
+classification), 3921012 (runtime wire version pin), then palmoni5's cd39cdf
+(target SDK 0, the manifest default of old apps, is a valid `untrusted_app_25`
+policy; the storage publication contract checks the policy reaching native
+admission) and e9a050f (omitted policy and wrong runtime launch fields rejected).
 
 ## Gesher-specific choices (for the maintainer)
 
@@ -169,18 +173,28 @@ unprotected), ff5b7f4 (test), f53fe51 (refactor, protected).
 
 ## Validation
 
-Host, Linux, this branch at f53fe51 (real output):
+Host, Linux, this branch at e9a050f (real output):
 
 ```
 $ python3 tools/test_android_connect_policy.py --sanitize
-android connect policy: 110 checks, 0 failures
+android connect policy: 114 checks, 0 failures
 
 $ python3 tools/test_android_launch_policy_contracts.py
-AndroidLaunchPolicy.java SHA256 4f5b64034f8d101abfb9ed7a4537577ec8c5bf7e7e265a2d28a86f792a587ebf
-AndroidLaunchPolicy contracts: 20 checks, 0 failures
+AndroidLaunchPolicy contracts: 24 checks, 0 failures
+
+$ python3 tools/test_protected_storage_publication.py --java-home "$JAVA_HOME"
+Protected storage publication: 38 checks; host filesystem, explicit APK/resource-index/native boundaries
+mutation control (constant ordinary policy): expecting the host to fail
+mutation control (zero policy): expecting the host to fail
+mutation control (omitted policy argument): expecting the host to fail
+mutation control (zero runtime SDK): expecting the host to fail
+mutation control (zero sequence): expecting the host to fail
 
 $ python3 tools/check_jni_registrations.py
 0 problems
+
+$ python3 -m unittest discover -s tools/ci -p 'test_*.py'
+Ran 328 tests ... OK
 ```
 
 Failing before (each test commit without its implementation):
@@ -219,9 +233,27 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
 
 ## CI
 
-ci.yml run 49642561057 on this branch (f53fe51) and a run on
-`ci/abstract-unix-r2-test-only` (the three test commits on 2d8e46a, without the
-implementations) were dispatched; results below when they finish.
+- **49642561057, this branch at f53fe51:** `build` passed (the full Windows build,
+  including `services_natives.cc` and the Java changes). `windows-host-contracts`
+  on both images ran the new MSVC step: `cl /std:c++17 /W4 /WX` compiled the table
+  with no warning and it printed `android connect policy: 110 checks, 0 failures`.
+  Three failures, each fixed after: `automerge-script` (the new `java` step was not
+  classified in `tools/ci/preflight_plan.py`: 854e3a8), `windows-host-contracts`
+  "Protected installation owner ..." (`protected_owner_wire_test` pinned runtime
+  wire version 6: 3921012) and `framework` "Protected storage publication before
+  native application admission" (its stand-ins did not know `AndroidLaunchPolicy`:
+  palmoni5's cd39cdf). Steps after those failures were skipped, so the later
+  framework and test tracks are only covered by the final run.
+- **49642702967, `ci/abstract-unix-r2-test-only`** (the three test commits on
+  2d8e46a without the implementations): fails as intended in every layer:
+  `artifact-preflight (native)` `fatal error: ../../compat/binder/android_connect_policy.h: No such file or directory` /
+  `FAIL  android connect policy: build failed`; `artifact-preflight (java)`
+  `FileNotFoundError: ... AndroidLaunchPolicy.java`; `windows-host-contracts`
+  `fatal error C1083: Cannot open include file: '../../compat/binder/android_connect_policy.h'`
+  and "Protected Binder bootstrap and data-pipe identity" (the registration frame
+  with a policy is rejected); `build`
+  `peer_launch_policy_test.cc:20:28: error: expected namespace name`.
+- **49653792828, this branch at e9a050f:** final run, result below.
 
 ## Not verified
 
