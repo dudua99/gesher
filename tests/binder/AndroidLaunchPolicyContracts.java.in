@@ -1,0 +1,118 @@
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Host contracts for AndroidLaunchPolicy (#733): the seapp_contexts inputs the
+ * package manager sends with an app's enrollment. The production class is
+ * compiled unchanged apart from its package and imports; ApkPackage is a
+ * stand-in exposing only what the policy reads (uid, verified system-addon
+ * status and the parsed manifest's target SDK).
+ */
+public final class AndroidLaunchPolicyContracts {
+    static final class Parsed {
+        private final int targetSdk;
+        Parsed(int targetSdk) { this.targetSdk = targetSdk; }
+        int getTargetSdkVersion() { return targetSdk; }
+    }
+
+    static final class ApkPackage {
+        final String packageName;
+        final Parsed parsed;
+        private final int uid;
+        private final boolean systemAddon;
+        ApkPackage(String packageName, int uid, int targetSdk, boolean systemAddon) {
+            this.packageName = packageName;
+            this.uid = uid;
+            this.parsed = new Parsed(targetSdk);
+            this.systemAddon = systemAddon;
+        }
+        int uid() { return uid; }
+        boolean isSystemAddon() { return systemAddon; }
+    }
+
+    // PRODUCTION_POLICY
+
+    private static int checks;
+    private static int failures;
+
+    private static void check(boolean condition, String what) {
+        checks++;
+        if (!condition) {
+            failures++;
+            System.out.println("FAIL  " + what);
+        }
+    }
+
+    private static int packed(int appClass, int targetSdk) { return appClass << 16 | targetSdk; }
+
+    private static boolean rejects(Runnable action) {
+        try {
+            action.run();
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
+    }
+
+    public static void main(String[] args) {
+        ApkPackage app34 = new ApkPackage("example.modern", 10100, 34, false);
+        ApkPackage legacy = new ApkPackage("example.legacy", 10101, 23, false);
+        ApkPackage sharedNew = new ApkPackage("example.shared.a", 10102, 34, false);
+        ApkPackage sharedOld = new ApkPackage("example.shared.b", 10102, 25, false);
+        ApkPackage vending = new ApkPackage("com.android.vending", 10103, 34, true);
+        ApkPackage gms = new ApkPackage("com.google.android.gms", 10104, 35, true);
+        ApkPackage gsf = new ApkPackage("com.google.android.gsf", 10104, 30, true);
+        ApkPackage sharedPlain = new ApkPackage("example.joined", 10105, 34, false);
+        ApkPackage sharedAddon = new ApkPackage("example.joined.addon", 10105, 33, true);
+        ApkPackage spoof = new ApkPackage("com.google.android.gms", 10106, 34, false);
+        List<ApkPackage> installed = new ArrayList<>(List.of(app34, legacy, sharedNew, sharedOld,
+                vending, gms, gsf, sharedPlain, sharedAddon, spoof));
+
+        check(AndroidLaunchPolicy.of(installed, app34, "example.modern") == packed(1, 34),
+                "an ordinary app carries its own target SDK");
+        check(AndroidLaunchPolicy.of(installed, legacy, "example.legacy:remote") == packed(1, 23),
+                "a legacy app's second process carries the same policy");
+        // SharedUserSetting.fixSeInfoLocked: the lowest target SDK of the shared UID.
+        check(AndroidLaunchPolicy.of(installed, sharedNew, "example.shared.a") == packed(1, 25),
+                "a sharedUserId member takes the group's lowest target SDK");
+        check(AndroidLaunchPolicy.of(installed, sharedOld, "example.shared.b") == packed(1, 25),
+                "both sharedUserId members get one policy");
+        check(AndroidLaunchPolicy.of(List.of(sharedNew), sharedOld, "example.shared.b") == packed(1, 25),
+                "the launched package counts even when it is not in the snapshot");
+        // isPrivApp= and name= take precedence over the target SDK.
+        check(AndroidLaunchPolicy.of(installed, vending, "com.android.vending") == packed(2, 34),
+                "a verified system addon is privileged");
+        check(AndroidLaunchPolicy.of(installed, vending, "com.android.vending:background") == packed(2, 34),
+                "a privileged non-GMS process name stays priv_app");
+        check(AndroidLaunchPolicy.of(installed, gms, "com.google.android.gms") == packed(3, 30),
+                "GMS is gmscore_app with its shared UID's lowest target SDK");
+        check(AndroidLaunchPolicy.of(installed, gms, "com.google.android.gms.persistent") == packed(3, 30),
+                "the gms.* prefix selects gmscore_app");
+        check(AndroidLaunchPolicy.of(installed, gms, "com.google.android.gms:snet") == packed(3, 30),
+                "the gms:* prefix selects gmscore_app");
+        check(AndroidLaunchPolicy.of(installed, gsf, "com.google.android.gsf") == packed(3, 30),
+                "GSF is gmscore_app");
+        check(AndroidLaunchPolicy.of(installed, gms, "COM.GOOGLE.ANDROID.GMS") == packed(3, 30),
+                "libselinux compares names without case");
+        check(AndroidLaunchPolicy.of(installed, gms, "com.google.android.gmsx") == packed(2, 30),
+                "a name that only starts with the GMS package is priv_app");
+        // The shared user's private flags are the OR of its members' flags.
+        check(AndroidLaunchPolicy.of(installed, sharedPlain, "example.joined") == packed(2, 33),
+                "a shared UID with one system addon is privileged for every member");
+        check(AndroidLaunchPolicy.of(installed, spoof, "com.google.android.gms") == packed(1, 34),
+                "the GMS name alone, without a verified system addon, is an ordinary app");
+
+        check(AndroidLaunchPolicy.pack(1, 10000) == packed(1, 10000), "CUR_DEVELOPMENT fits the wire");
+        check(rejects(() -> AndroidLaunchPolicy.pack(1, 0)), "target SDK 0 is refused");
+        check(rejects(() -> AndroidLaunchPolicy.pack(1, 0x10000)), "a target SDK beyond 16 bits is refused");
+        check(rejects(() -> AndroidLaunchPolicy.pack(4, 34)), "a class Gesher never produces is refused");
+        ApkPackage broken = new ApkPackage("example.broken", 10107, 0, false);
+        check(rejects(() -> AndroidLaunchPolicy.of(List.of(broken), broken, "example.broken")),
+                "a manifest without a target SDK is refused, not guessed");
+
+        System.out.println("AndroidLaunchPolicy contracts: " + checks + " checks, " + failures + " failures");
+        if (failures != 0) System.exit(1);
+    }
+}
