@@ -10,6 +10,8 @@ Branch `feat/windows-share` (dudua99/gesher), based on gesher-runtime/gesher `ma
 | `a35962cb7` feat(devices) | `share_win.cc`/`share_abi.h`/`share_jni.cc` over the DataTransfer ABI |
 | `8b32f92a2` feat(chooser) | chooser row, grant check, copies, Share UI, catalog text, docs |
 | `562df77d8` test(share) | host test: Windows' own format names, long-path comparison (fix found by CI) |
+| `4714449c5` fix(devices) | natives build with llvm-mingw: `objbase.h` for `IUnknown`, no `try` under `-fno-exceptions` (found by CI `build`) |
+| `2475fe96f` test(share) | `ChooserContractTest.windowsShare` runs under Android's MIME map, as production does (found by CI `test-contracts`) |
 
 This revives the November work (`archive/windows-share-2026-11`) on today's chooser:
 the system-server-owned native dialog, pause coverage, reservations and busy lifetime
@@ -94,9 +96,14 @@ Fixtures (UI boundary, provider reads, screenshot driver) live in tests only.
 3. Existing gap, unchanged: `IntentChooser` reads only `EXTRA_CHOSEN_COMPONENT_INTENT_SENDER`,
    while `Intent.createChooser(target, title, sender)` puts `sender` in
    `EXTRA_CHOOSER_RESULT_INTENT_SENDER` (r4: `intent.putExtra(EXTRA_CHOOSER_RESULT_INTENT_SENDER, sender);`).
-4. **Hebrew dialog layout (blocks the screenshot release, see below).** The chooser dialog
-   (`account_chooser.inc`) sets only `WS_EX_RTLREADING`, not a mirrored layout. Fixing
-   that is a restyle, out of scope here.
+4. **Hebrew dialog layout: a bug on main, not in this PR (blocks the screenshot release).**
+   The chooser dialog (`account_chooser.inc`) sets only `WS_EX_RTLREADING`
+   (`dialog->dwExtendedStyle = GesherUiRtl(state.language) ? WS_EX_RTLREADING : 0;`) and
+   places its buttons at fixed left-to-right dialog units, so the Hebrew chooser of
+   unmodified main has Hebrew text in a left-to-right layout. Other native dialogs mirror
+   (`compat/shell/portable_password_dialog.h`: `WS_EX_LAYOUTRTL`). Logged evidence in
+   "Screenshots" below. Fixing it changes main's chooser for every caller and is kept out
+   of this feature; it needs its own issue/PR (or #803's theme) and the owner's decision.
 
 ### Relation to #803 (`compat/windows/host_dialog_theme.h`)
 
@@ -109,8 +116,9 @@ change for it either.
 ## Screenshots for approval
 
 Fork-only workflow `.github/workflows/windows-share-shots.yml` on branch
-`ci/windows-share-shots` (head `a39cc3d74`), run
-https://github.com/dudua99/gesher/actions/runs/49544383488 (windows-2022): builds the
+`ci/windows-share-shots` (head `8ac2693a6`, which merges the feature head `2475fe96f`), run
+https://github.com/dudua99/gesher/actions/runs/49577839053 (windows-2022; runs 49563628206
+at `dc023e799`, 49544383488 and 49544114547 gave the same result): builds the
 production chooser dialog (`account_crypto.c` + `account_chooser.inc`) and opens it from a
 test-only HotSpot driver, captures with `PrintWindow`, before = upstream main, after =
 this branch.
@@ -122,8 +130,9 @@ this branch.
 | en/he-after-two | Messages, Notes, Windows Share |
 | en/he-after-only | Windows Share |
 
-6 PNGs captured; the right-to-left gate **failed for all three Hebrew shots, including the
-unmodified main dialog**, so the draft release `windows-share-shots` was **not published**:
+6 PNGs captured (none viewed by the author); the right-to-left gate **failed for all three
+Hebrew shots, including the unmodified main dialog**, so the draft release
+`windows-share-shots` was **not published**:
 
 ```
 shots: 6 PNG (3 Hebrew)
@@ -133,8 +142,24 @@ LTR! he-before-two.png            same=  0.84 mirrored=  3.35
 3 Hebrew screens not right-to-left
 ```
 
-The Hebrew dialogs report `right-to-left reading: yes` (text is RTL), but the layout
-is not mirrored (point 4). Owner decision needed before any PR.
+The locale does reach the dialog. `capture_chooser.exe` logs every window's
+`GetWindowTextW` and `GetWindowLongPtrW(GWL_EXSTYLE)` before the shot (run 49563628206, same in 49577839053):
+
+```
+en-before-two | dialog id=0 x=-8..568 layout-rtl=no rtl-reading=no right=no text=Gesher \u2014 choose an app
+en-before-two | control id=1 x=245..385 layout-rtl=no rtl-reading=no right=no text=Select
+en-before-two | control id=2 x=399..532 layout-rtl=no rtl-reading=no right=no text=Cancel
+he-before-two | dialog id=0 x=-8..568 layout-rtl=no rtl-reading=yes right=no text=\u05d2\u05e9\u05e8 \u2014 \u05d1\u05d7\u05d9\u05e8\u05ea \u05d9\u05d9\u05e9\u05d5\u05dd
+he-before-two | control id=1001 x=28..532 layout-rtl=no rtl-reading=yes right=no text=
+he-before-two | control id=1 x=245..385 layout-rtl=no rtl-reading=no right=no text=\u05d1\u05d7\u05d9\u05e8\u05d4
+he-before-two | control id=2 x=399..532 layout-rtl=no rtl-reading=no right=no text=\u05d1\u05d9\u05d8\u05d5\u05dc
+he-after-two  | row 2: \u05e9\u05d9\u05ea\u05d5\u05e3 \u05d1\u05beWindows (\u05d9\u05d9\u05e9\u05d5\u05de\u05d9\u05dd \u05d5\u05de\u05db\u05e9\u05d9\u05e8\u05d9\u05dd \u05e9\u05dc Windows)
+```
+
+Hebrew title ("גשר — בחירת יישום"), buttons ("בחירה", "ביטול") and the Windows Share row
+come from the catalog, but no window has `WS_EX_LAYOUTRTL` and the buttons sit at the same
+x in both languages: main's chooser layout is left-to-right in Hebrew (point 4). The
+Windows Share row adds nothing new to that. Owner decision needed before any PR.
 
 ## Validation
 
@@ -142,19 +167,19 @@ is not mirrored (point 4). Owner decision needed before any PR.
 | --- | --- | --- | --- |
 | `tools/test_windows_share.py` (`WindowsShareFilesTest`) | production `WindowsShareFiles` on real files | stream sources | **38 checks passed** (Linux JDK 21, and `WindowsShareFilesTest all passed: 38 checks` in CI on windows-2022/2025). Before: `error: file not found: …/WindowsShareFiles.java` |
 | `share_windows_test.cc` (CI `windows-host-contracts`, MSVC `/W4 /WX`) | `StorageFile` resolution, production `DataRequested` handler on a real `DataPackage`, failure text, sessions ending before UI | `DataRequestedEventArgs`/`DataRequest` | CI run [49546549551](https://github.com/dudua99/gesher/actions/runs/49546549551): **`share_windows_test: 21 checks, 0 failed`** on windows-2022 and windows-2025 (Share UI available: no / yes, informational). The first run (49543600262) failed 2 checks: a format-name literal and GetTempPathW's 8.3 path in the test; fixed in `562df77d8`. Before: `fatal error: 'share_abi.h' file not found` |
-| `ChooserContractTest.windowsShare` | production ATM, IntentChooser, UriGrants, lifecycle, PendingIntent | `WindowsShare.Backend`, `WindowsShare.Streams` | compile-checked against Android 16 classes (Robolectric `android-all` 16): only the pre-existing `activityStopped` mismatch, a planted error in the new test is reported. **Not run** here (needs Gesher's patched framework; runs in Windows track 95) |
+| `ChooserContractTest.windowsShare` | production ATM, IntentChooser, UriGrants, lifecycle, PendingIntent | `WindowsShare.Backend`, `WindowsShare.Streams` | First executed in CI run 49563816099 (`test-contracts`, both images): **failed** `AssertionError: The stream did not reach Windows once, as its bytes under its display name and type`. Cause: the harness had libcore's minimal MIME map (`MimeMap.java:89` r4: `.addMimeMapping("text/plain", Arrays.asList("text", "txt"))`, so `note.text`), while production installs `DefaultMimeMapFactory` (`Main.installMimeMap`); on a JDK 21 with `android-all` 16: `libcore minimal: text/plain -> text`, `DefaultMimeMapFactory: text/plain -> txt`. Fixed in the test (`2475fe96f`). CI run [49577817032](https://github.com/dudua99/gesher/actions/runs/49577817032): **`PASS  services: chooser and intent sharing contracts (ACTION_CHOOSER)`**, `0 test(s) failed` on windows-2022 and windows-2025. Before (main): the test does not exist |
 | Java production | `javac` of all `app/java` against `android-all` 16 | — | 381 errors on main and on the branch, **identical sets** (pre-existing Robolectric API mismatches); a planted error in the new code is reported |
-| natives | llvm-mingw 20261006 x86_64 + ARM64, `-Wall -Wextra -Wshadow -Wconversion -Werror` | stub AOSP headers for `share_jni.cc` | **built** (test, probe; `share_jni.cc` syntax-checked); `tools/check_jni_registrations.py`: 0 problems |
+| natives | llvm-mingw 20261006 x86_64, production flags (`-fno-exceptions -DWIN32_LEAN_AND_MEAN …`) + `-Wall -Wextra -Werror` | — | The first claim here was wrong: CI run 49546549551 (`build`) failed with `share_win.h:38:61: error: unknown type name 'IUnknown'` and `share_win.cc:552:3: error: cannot use 'try' with exceptions disabled`. Fixed in `4714449c5` (include `objbase.h`; no `try`). Now `share_win.cc`, a TU of only `share_win.h`, `winrt.cc`, `share_windows_test.cc` and `share_probe.cc` (`-municode`) build with rc=0. `share_jni.cc` (needs AOSP headers) is checked by CI only: CI run 49577817032 `build` **succeeded** (all of `framework_runtime` with llvm-mingw). MSVC `/W4 /WX` of `share_win.cc`, test and probe: `windows-host-contracts` succeeded on both images in runs 49563816099 and 49577817032 (`share_windows_test: 21 checks, 0 failed`; `WindowsShareFilesTest all passed: 38 checks`) |
 | i18n | `tools/i18n/generate.py --check`, `tools/i18n/check.py` | — | passed |
 
 ## Not verified
 
 1. `ShowShareUIForWindow` for unpackaged Gesher with a cross-process owner window
    (HUMAN_TEST part 1). If it fails, the choice is logged and the chooser ends canceled.
-2. `ChooserContractTest.windowsShare` executed (ART/Windows track 95 or a host run).
+2. `ChooserContractTest.windowsShare` on a Linux host run (`tools/test_intent_chooser.py`); it runs on Windows in CI (above).
 3. A real Android app through the full Gesher build (HUMAN_TEST part 2).
-4. Screenshot approval: blocked by the RTL gate (point 4).
-5. The full `ci.yml` run beyond `windows-host-contracts`.
+4. Screenshot approval: blocked by the RTL gate, which main's own Hebrew chooser fails (point 4).
+5. The full `ci.yml` run on `2475fe96f`: **green**, run [49577817032](https://github.com/dudua99/gesher/actions/runs/49577817032) attempt 2. Attempt 1 failed only `test-windowing (windows-2022)` on the known WebView2 flake (`error: AuthenticationException: Authentication failed, see inner exception.` in `FeaturesActivity`); its rerun passed.
 
 ## Not done
 
