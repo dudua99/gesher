@@ -4,8 +4,9 @@
  * Fork-only UI review harness (.github/workflows/windows-share-shots.yml).
  *
  * Usage: capture_chooser.exe <pid> <out.bmp>
- * Prints the dialog's rows (as \u escapes, so the log needs no code page) and whether
- * it reads right-to-left. Exit 0: captured; 2: the process ended without a dialog.
+ * Prints the dialog's rows and every window's text (as \u escapes, so the log needs no
+ * code page), position and right-to-left styles.
+ * Exit 0: captured; 2: the process ended without a dialog.
  */
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -74,6 +75,33 @@ static void PrintRows(HWND dialog) {
          (GetWindowLongW(dialog, GWL_EXSTYLE) & WS_EX_RTLREADING) != 0 ? "yes" : "no");
 }
 
+static void PrintWindowFacts(HWND window, HWND dialog, const char* role) {
+  WCHAR text[512];
+  RECT bounds;
+  const LONG_PTR extended = GetWindowLongPtrW(window, GWL_EXSTYLE);
+  GetWindowRect(window, &bounds);
+  MapWindowPoints(HWND_DESKTOP, dialog, (POINT*)&bounds, 2);
+  if (GetWindowTextW(window, text, 512) == 0) text[0] = 0;
+  printf("%s id=%d x=%ld..%ld layout-rtl=%s rtl-reading=%s right=%s text=", role,
+         GetDlgCtrlID(window), bounds.left, bounds.right,
+         (extended & WS_EX_LAYOUTRTL) != 0 ? "yes" : "no",
+         (extended & WS_EX_RTLREADING) != 0 ? "yes" : "no",
+         (extended & WS_EX_RIGHT) != 0 ? "yes" : "no");
+  PrintEscaped(text);
+}
+
+static BOOL CALLBACK PrintChild(HWND child, LPARAM dialog) {
+  PrintWindowFacts(child, (HWND)dialog, "control");
+  return TRUE;
+}
+
+/* The dialog's own strings and right-to-left styles, so the log shows which language
+ * and layout the shot holds without anyone opening the image. */
+static void PrintLayout(HWND dialog) {
+  PrintWindowFacts(dialog, dialog, "dialog");
+  EnumChildWindows(dialog, PrintChild, (LPARAM)dialog);
+}
+
 /* A 32-bit top-down BMP of the whole dialog, title bar included. */
 static BOOL SaveWindow(HWND window, const WCHAR* path) {
   RECT bounds;
@@ -129,6 +157,7 @@ int wmain(int argc, WCHAR** argv) {
   /* The list is filled in WM_INITDIALOG; let the first paint finish. */
   Sleep(700);
   PrintRows(dialog);
+  PrintLayout(dialog);
   const BOOL saved = SaveWindow(dialog, argv[2]);
   PostMessageW(dialog, WM_COMMAND, MAKEWPARAM(IDCANCEL, BN_CLICKED), 0);
   if (!saved) {
