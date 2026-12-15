@@ -157,6 +157,8 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      * replace it (gesher.services.BrowserIntentTest), so that no browser opens.
      */
     static volatile java.util.function.Predicate<String> sOpenExternalUrl = WindowsHost::openUrl;
+    /** Opens an iCalendar object with the user's Windows calendar app (WindowsUriHandlers). */
+    static volatile java.util.function.Predicate<String> sOpenCalendarEvent = WindowsHost::openCalendarEvent;
 
     /** Windows owns the toasts' per-app controls; Android's Settings APK is not installed. */
     static volatile java.util.function.Predicate<String> sOpenNotificationSettings = WindowsHost::openUrl;
@@ -4524,7 +4526,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         // The Windows default browser (BrowserPackageSupport) has no activity to run: the
         // start delegates the URL to Windows, as when nothing resolves it.
         if (BrowserPackageSupport.isBrowserPackage(info.packageName)) return null;
-        // Likewise Windows' mailto/tel/sms/geo handlers (WindowsUriHandlers).
+        // Likewise Windows' mailto/tel/sms/geo handlers and calendar app (WindowsUriHandlers).
         if (WindowsUriHandlers.isHandlerPackage(info.packageName)
                 && mPm.get(WindowsUriHandlers.PACKAGE) == null) return null;
         info = new ActivityInfo(info);
@@ -4536,16 +4538,24 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
     /**
      * What Windows is handed for a start no Android activity takes, or null: a VIEW of an
-     * http(s) URL for the Windows default browser (BrowserPackageSupport), or a mailto/tel/
-     * sms/geo request for Windows' handler of its scheme (WindowsUriHandlers). resolve()
-     * runs neither. Whether the request may go to Windows at all is canDelegateExternalUrl's
-     * decision.
+     * http(s) URL for the Windows default browser (BrowserPackageSupport), a mailto/tel/
+     * sms/geo request for Windows' handler of its scheme, or a new calendar event for the
+     * Windows calendar app (WindowsUriHandlers). resolve() runs none of them. Whether the
+     * request may go to Windows at all is canDelegateExternalUrl's decision.
      *
      * @param kind and {@code detail} name the launch in the log
      */
     private record ExternalLaunch(String kind, String detail, java.util.function.BooleanSupplier open) {}
 
     private static ExternalLaunch externalLaunch(Intent intent) {
+        if (WindowsUriHandlers.isCalendarRequest(intent)) {
+            // The event the app described, as an iCalendar file (CalendarEventIcs). The app
+            // gets no result data: AOSP Calendar returns none, and the user may still discard
+            // the event in the Windows app.
+            return new ExternalLaunch("calendar event", "ics", () -> sOpenCalendarEvent.test(
+                    CalendarEventIcs.fromIntent(intent, java.time.Instant.now(),
+                            java.time.ZoneId.systemDefault(), java.util.UUID.randomUUID().toString())));
+        }
         Uri data = intent.getData();
         if (data == null) return null;
         String scheme = data.getScheme();
@@ -4566,9 +4576,10 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     /** An unresolved app-specific or filter-constrained request must not become a shell launch. */
     private boolean canDelegateExternalUrl(Intent intent, String resolvedType) {
         Intent target = resolutionIntent(intent);
-        if (WindowsUriHandlers.handlesScheme(intent.getScheme())) {
+        if (WindowsUriHandlers.handlesScheme(intent.getScheme())
+                || WindowsUriHandlers.isCalendarRequest(intent)) {
             // Only what PackageManager resolves to Windows' handler: Windows has one
-            // registered for the scheme now, and the request names that activity or
+            // registered for the scheme (or .ics) now, and the request names that activity or
             // matches its filter. A selector may choose the activity, but the outer
             // intent's payload must belong to that same handler.
             return mPm.get(WindowsUriHandlers.PACKAGE) == null

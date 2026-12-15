@@ -17,7 +17,9 @@ enum Operation : uint32_t {
   kFrame,
   kOpenUrl,
   kUrlHandler,
-  kPcRooted
+  kPcRooted,
+  kFileTypeHandler,   // the user's default app for a file extension (".ics")
+  kOpenCalendarEvent  // an iCalendar object opened with that app (calendar_event_win.h)
 };
 struct Request {
   uint32_t magic = kMagic, version = kVersion, operation = 0, flags = 0,
