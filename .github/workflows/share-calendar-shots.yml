@@ -1,0 +1,161 @@
+# Fork-only UI review: screenshots of the production intent chooser with the Windows Share
+# row (share-send) and the Windows calendar app row (calendar-insert), in English and
+# Hebrew, copied from the screen, on top of the chooser right-to-left fix. "after" is this
+# branch (fix/chooser-rtl-layout + feat/windows-share + feat/windows-calendar-insert),
+# "before" the dialog code of upstream main at run time with the same rows. Published as
+# the draft release share-calendar-shots only when every "after" Hebrew shot passes the
+# numeric right-to-left check and every "after" English shot keeps main's layout.
+# PrintWindow captures are kept for the record only: with DWMWA_NONCLIENT_RTL_LAYOUT set,
+# PrintWindow returns the client area mirrored.
+name: share-calendar-shots
+
+on:
+  push:
+    branches: [ci/share-calendar-shots]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: share-calendar-shots
+  cancel-in-progress: false
+
+env:
+  LLVM_MINGW_TAG: '20261006'
+  LLVM_MINGW_NAME: llvm-mingw-20261006-ucrt-x86_64
+
+jobs:
+  shots:
+    if: github.repository == 'dudua99/gesher'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: after
+      - name: Check out upstream main as "before"
+        shell: pwsh
+        run: |
+          git init --quiet before
+          git -C before fetch --quiet --depth 1 https://github.com/gesher-runtime/gesher main
+          git -C before checkout --quiet FETCH_HEAD
+          "BEFORE_SHA=$(git -C before rev-parse HEAD)" >> $env:GITHUB_ENV
+          "AFTER_SHA=$(git -C after rev-parse HEAD)" >> $env:GITHUB_ENV
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch llvm-mingw and Pillow
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\mingw.zip" "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_TAG/$env:LLVM_MINGW_NAME.zip"
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP\mingw.zip" -DestinationPath $env:RUNNER_TEMP
+          "MINGW_BIN=$env:RUNNER_TEMP\$env:LLVM_MINGW_NAME\bin" >> $env:GITHUB_ENV
+          python -m pip install --quiet pillow==11.0.0
+      - name: Build the capture tool (MSVC /W4 /WX and llvm-mingw -Werror)
+        shell: pwsh
+        run: |
+          cl /nologo /W4 /WX after\tests\share-calendar-shots\capture_chooser.c /Fe:capture_chooser.exe user32.lib gdi32.lib dwmapi.lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:MINGW_BIN\x86_64-w64-mingw32-clang.exe" -municode -std=c11 -Wall -Wextra -Wshadow -Wconversion -Werror after\tests\share-calendar-shots\capture_chooser.c -o capture_chooser_mingw.exe -luser32 -lgdi32 -ldwmapi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Shots of upstream main's dialog (before)
+        shell: pwsh
+        run: after\tests\share-calendar-shots\take-shots.ps1 -Tree before -Label before -Out shots\before -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Shots of this branch (after)
+        shell: pwsh
+        run: after\tests\share-calendar-shots\take-shots.ps1 -Tree after -Label after -Out shots\after -MingwBin $env:MINGW_BIN -CaptureExe "$PWD\capture_chooser.exe"
+      - name: Fetch the right-to-left check
+        shell: pwsh
+        run: |
+          git -C after fetch --quiet --depth 1 origin ci/control-center-781-runner
+          git -C after show FETCH_HEAD:tools/control-center-runner/check_rtl_shots.py | Set-Content -Encoding UTF8 check_rtl_shots.py
+      - name: Where each shot has ink (report only)
+        shell: pwsh
+        run: python after\tests\share-calendar-shots\ink_report.py shots | Tee-Object -FilePath shots\ink-report.txt
+      - name: Window text, position and right-to-left styles of each shot
+        # The capture tool's lines for the dialog and each of its controls, so the styles
+        # can be read beside the release without downloading the logs.
+        shell: pwsh
+        run: |
+          foreach ($log in Get-ChildItem shots\before, shots\after -Filter *.log | Sort-Object Name) {
+            "== $($log.BaseName)" | Tee-Object -FilePath shots\window-styles.txt -Append
+            Get-Content $log.FullName | Where-Object { $_ -match '^(dialog|control|caption buttons|rows|row \d|right-to-left reading)' } |
+              Tee-Object -FilePath shots\window-styles.txt -Append
+          }
+      - name: Right-to-left check of "before" (expected to fail; reported, not gated)
+        shell: pwsh
+        run: |
+          "before (upstream main $env:BEFORE_SHA dialog code), copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt
+          python check_rtl_shots.py shots\before | Tee-Object -FilePath shots\rtl-check.txt -Append
+          "before check exit code: $LASTEXITCODE" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit 0
+      - name: Right-to-left check of the PrintWindow captures (report only)
+        # PrintWindow mirrors the client area of a window with DWMWA_NONCLIENT_RTL_LAYOUT,
+        # so these numbers show the capture artifact, not the layout the user sees.
+        shell: pwsh
+        run: |
+          foreach ($label in 'before', 'after') {
+            "$label, PrintWindow captures (not what the user sees):" | Tee-Object -FilePath shots\rtl-check.txt -Append
+            python check_rtl_shots.py "shots\$label-printwindow" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          }
+          exit 0
+      - name: English layout of "after" against main (gates publishing)
+        id: english
+        shell: pwsh
+        run: |
+          "after English against main's English, copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          python after\tests\share-calendar-shots\english_check.py shots\before shots\after | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit $LASTEXITCODE
+      - name: Right-to-left check of "after" (gates publishing)
+        id: rtl
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          "after ($env:GITHUB_REPOSITORY $env:AFTER_SHA), copied from the screen:" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          $png = @(Get-ChildItem shots\after -Filter *.png)
+          $hebrew = @($png | Where-Object Name -like 'he-*').Count
+          "after shots: $($png.Count) PNG ($hebrew Hebrew)" | Tee-Object -FilePath shots\rtl-check.txt -Append
+          if ($png.Count -ne 4 -or $hebrew -ne 2) { Write-Host 'Expected 4 after shots, 2 of them Hebrew'; exit 1 }
+          python check_rtl_shots.py shots\after | Tee-Object -FilePath shots\rtl-check.txt -Append
+          exit $LASTEXITCODE
+      - name: Publish the draft release share-calendar-shots
+        if: ${{ steps.rtl.outcome == 'success' && steps.english.outcome == 'success' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $notes = @(
+            "Intent chooser screenshots with the Windows Share row and the Windows calendar app row, for UI review (copied from the screen, windows-2022).",
+            "before: dialog code of gesher-runtime/gesher main $env:BEFORE_SHA, same rows",
+            "after: $env:GITHUB_REPOSITORY $env:AFTER_SHA (fix/chooser-rtl-layout + feat/windows-share + feat/windows-calendar-insert)",
+            "run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID",
+            "",
+            "Checks:"
+          ) + (Get-Content shots\rtl-check.txt)
+          Set-Content -LiteralPath notes.md -Value $notes -Encoding UTF8
+          gh release view share-calendar-shots *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create share-calendar-shots --draft --title "Share and calendar chooser rows, right-to-left" --notes-file notes.md --target $env:AFTER_SHA
+          } else {
+            gh release edit share-calendar-shots --notes-file notes.md
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $files = @(Get-ChildItem shots\before, shots\after -Filter *.png).FullName +
+            (Resolve-Path shots\rtl-check.txt, shots\window-styles.txt, shots\ink-report.txt).Path
+          gh release upload share-calendar-shots $files --clobber
+          exit $LASTEXITCODE
+      - name: Keep the logs and the check output
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: share-calendar-shots-logs
+          path: |
+            shots/**/*.log
+            shots/*.txt
