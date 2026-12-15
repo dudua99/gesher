@@ -215,10 +215,29 @@ Also run here:
   `brokered_camera.cc` builds as guest and as host (`GESHER_CAMERA_BROKER_HOST=1`)
 - `tools/ci/test_select_pr_jobs.py`: OK; `58-devices.ps1` parses with PowerShell 7.4 (0 errors)
 
-Windows CI (fork): workflow_dispatch runs of `ci.yml`, step "Camera frame rates through the protected camera broker (#785)" in `windows-host-contracts`:
-- fix branch, run 49542706807 (8e35c4e0): windows-2022 and windows-2025 both succeed (`cl /W4 /WX` build, `PASS camera broker rates: 0 failed`).
-- test-only branch, run 49542710867 (20fd1dda): windows-2022 fails in that step with the same 13 FAIL lines as on Linux (`FAIL camera broker rates: 13 failed`), over a real Windows named pipe.
-- @@REST@@
+Windows CI (fork), workflow_dispatch runs of `ci.yml` at the final heads:
+
+- Fix branch, run 49563467155 (08377f63): **success**, 87 jobs succeeded, 8 skipped, 0
+  failed. In `windows-host-contracts` (windows-2022 and windows-2025) the step "Camera
+  frame rates through the protected camera broker (#785)" builds with
+  `cl /nologo /std:c++17 /EHsc /W4 /WX` and prints `PASS camera broker rates: 0 failed`
+  over a real named pipe; `artifact-preflight (media)` runs the ASan/UBSan build with the
+  same result. `union-services / controlled-worker` passes on both OSes (the
+  `58-devices.ps1` pin `91f72a31` matches again), and `test-services` passes on both
+  (`devices: camera (single process)` and `(Gesher device)` lines PASS).
+- Test-only branch, run 49563472844 (caef58fc, the same tests and track without the fix):
+  fails only in `windows-host-contracts` (windows-2022, windows-2025) and
+  `artifact-preflight (media)`, each at #785's test, with the 13 FAIL lines shown above
+  ending `FAIL camera broker rates: 13 failed` (plus the `ci-required` aggregate). All
+  other jobs, including `controlled-worker` and `test-services` on both OSes, succeed.
+  Its first attempt also failed `framework / host-tools` at "Install build tools":
+  `apt-get update` got `403 Forbidden` from `packages.microsoft.com` (runner
+  infrastructure, not this change), which skipped the Windows tracks; attempt 2 of the
+  same run (rerun of failed jobs, once) passed that job.
+- Earlier runs 49542706807 / 49542710867 (heads 8e35c4e0 / 20fd1dda) failed in
+  `controlled-worker` (`WinRT source mismatch: tests/windows/tracks/58-devices.ps1`) and
+  `test-services` (the protected block's crash quoted above); both causes are gone with
+  08377f63.
 
 ### Not verified
 
@@ -227,8 +246,8 @@ Windows CI (fork): workflow_dispatch runs of `ci.yml`, step "Camera frame rates 
 - A full protected app run in CI: removed (see the decision above; observed 0xC0000409
   after `Unable to open file ".../system/framework/x86_64/boot.art"`). A protected app's
   view of the rates end to end is only in HUMAN_TEST.md step 3, on the installed runtime.
-- The `cl /W4 /WX` build and the Windows named-pipe run depend on the fork's
-  `windows-host-contracts` job (see above); they were not run locally.
+- The `cl /W4 /WX` build and the Windows named-pipe run were run only by the fork's
+  `windows-host-contracts` job (see above), not locally.
 - Mixed versions were exercised with scripted version-1 peers, not with an old binderd.
   A real version-1 host given a version-2 open request misreads the rest of the request
   and fails only at its 5 s exchange deadline; the guest then reports `E_ABORT`, not
