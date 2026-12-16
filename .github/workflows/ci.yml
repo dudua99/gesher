@@ -1278,6 +1278,9 @@ jobs:
       - name: Windows mailto/tel/sms/geo handler intent contracts (AOSP android-16 Intent and IntentFilter)
         if: matrix.group == 'java'
         run: python3 tools/test_uri_handler_contracts.py --java-home "$JAVA_HOME"
+      - name: DesktopFiles operation numbers match desktop_filesystem_wire.h
+        if: matrix.group == 'java'
+        run: python3 tools/test_desktop_operations.py
       - name: Caption style contracts (AOSP android-16 Settings.Secure and CaptionStyle)
         if: matrix.group == 'java'
         run: python3 tools/test_captioning_contracts.py --java-home "$JAVA_HOME"
