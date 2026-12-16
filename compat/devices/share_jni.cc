@@ -45,9 +45,10 @@ jboolean WindowsShare_available(JNIEnv*, jclass) {
   return share::Available() ? JNI_TRUE : JNI_FALSE;
 }
 
-// title must be nonempty; text/html may be null (absent); paths are Win32 paths.
+// title must be nonempty; text/html may be null (absent); paths are Win32 paths;
+// preview is the Win32 path of the preview image, or null.
 jlong WindowsShare_start(JNIEnv* env, jclass, jstring title, jstring text, jstring html,
-                         jobjectArray paths, jint ownerPid) {
+                         jobjectArray paths, jstring preview, jint ownerPid) {
   if (title == nullptr || paths == nullptr) {
     jniThrowNullPointerException(env, "share payload");
     return 0;
@@ -81,20 +82,24 @@ jlong WindowsShare_start(JNIEnv* env, jclass, jstring title, jstring text, jstri
     if (!Copy(env, path.get(), &value)) return 0;
     payload.files.push_back(std::move(value));
   }
+  if (preview != nullptr && !Copy(env, preview, &payload.preview)) return 0;
   share::Session* session = share::Start(std::move(payload), static_cast<DWORD>(ownerPid));
   if (session == nullptr) ALOGW("share: no session thread");
   return reinterpret_cast<jlong>(session);
 }
 
-// The next state after `seen` within timeoutMs; hrOut[0] is a failure's HRESULT.
+// The next state after `seen` within timeoutMs; hrOut[0] is a failure's HRESULT,
+// hrOut[1] (when present) why Windows was given no preview, or 0.
 jint WindowsShare_await(JNIEnv* env, jclass, jlong handle, jint seen, jint timeoutMs,
                         jintArray hrOut) {
   auto* session = reinterpret_cast<share::Session*>(handle);
   if (session == nullptr) return share::kFailed;
   HRESULT error = S_OK;
+  HRESULT preview = S_OK;
   int state = share::Await(session, seen, timeoutMs < 0 ? 0 : static_cast<DWORD>(timeoutMs),
-                           &error);
+                           &error, &preview);
   SetIntElement(env, hrOut, 0, static_cast<jint>(error));
+  SetIntElement(env, hrOut, 1, static_cast<jint>(preview));
   return state;
 }
 
@@ -110,7 +115,7 @@ void WindowsShare_release(JNIEnv*, jclass, jlong handle) {
 const JNINativeMethod gMethods[] = {
     {"nativeAvailable", "()Z", GESHER_JNI(WindowsShare_available)},
     {"nativeStart",
-     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;I)J",
+     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;I)J",
      GESHER_JNI(WindowsShare_start)},
     {"nativeAwait", "(JII[I)I", GESHER_JNI(WindowsShare_await)},
     {"nativeCancel", "(J)V", GESHER_JNI(WindowsShare_cancel)},
