@@ -434,29 +434,42 @@ public final class ActivityManagerService extends IActivityManager.Default {
     }
 
     /**
-     * The streams of a Windows Share (docs/windows-share.md), read with the platform's
-     * provider authority as Android's chooser reads a forwarded share. The caller
-     * (ActivityTaskManagerService.shareIntentChoice) has already checked that the
-     * creator could grant read access to each URI; nothing else may use this.
+     * The streams of a Windows Share (docs/windows-share.md). Grant metadata alone
+     * cannot authorize a provider's per-caller rows: as for APK install content, a
+     * server-hosted provider sees the creator's actual identity and attribution.
+     * A remote app provider is read only when owned by or explicitly granted to
+     * the creator. The chooser also checks the prepared intent's delegation flags.
      */
     WindowsShare.Streams shareStreams(ApplicationInfo creator,
             ActivityTaskManagerService.ProcessRecord process) {
-        android.content.ContentResolver resolver = serverResolver(creator, process, true);
+        ApkPackage caller = mPm.get(creator.packageName);
+        if (caller == null || caller.uid() != creator.uid) throw new SecurityException("Unknown share creator");
         return new WindowsShare.Streams() {
+            private <T> T read(Uri uri, ContentRead<T> operation) throws java.io.IOException {
+                int mode = uriGrants().installRead(caller, uri);
+                if (mode == UriGrants.INSTALL_READ_DENIED) throw new SecurityException("Share content is not readable by its creator");
+                return readContent(uri, caller, mode == UriGrants.INSTALL_READ_AS_CALLER, operation);
+            }
             @Override public java.io.InputStream open(Uri uri) throws java.io.IOException {
-                return resolver.openInputStream(uri);
+                android.content.res.AssetFileDescriptor asset = read(uri,
+                        (provider, source) -> provider.openAssetFile(source, uri, "r", null));
+                if (asset == null) throw new java.io.FileNotFoundException("Provider returned no share content");
+                try { return asset.createInputStream(); }
+                catch (java.io.IOException | RuntimeException failure) { asset.close(); throw failure; }
             }
             @Override public String displayName(Uri uri) {
-                try (android.database.Cursor cursor = resolver.query(uri,
-                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null)) {
-                    return cursor != null && cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getString(0) : null;
-                } catch (RuntimeException unavailable) {
-                    return null;  // the name is presentation; the file then gets a generic one
-                }
+                try {
+                    return read(uri, (provider, source) -> {
+                        try (android.database.Cursor cursor = provider.query(source, uri,
+                                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null)) {
+                            return cursor != null && cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getString(0) : null;
+                        }
+                    });
+                } catch (java.io.IOException | RuntimeException unavailable) { return null; }
             }
             @Override public String type(Uri uri) {
-                try { return resolver.getType(uri); }
-                catch (RuntimeException unavailable) { return null; }
+                try { return read(uri, (provider, source) -> provider.getType(source, uri)); }
+                catch (java.io.IOException | RuntimeException unavailable) { return null; }
             }
         };
     }
@@ -531,28 +544,38 @@ public final class ActivityManagerService extends IActivityManager.Default {
      */
     android.content.res.AssetFileDescriptor openInstallContent(android.net.Uri uri, ApkPackage caller,
             boolean asCaller, java.util.function.Consumer<Runnable> cancel) throws java.io.IOException {
-        if (!mCallers.isSystem()) throw new SecurityException("Install content requires server identity");
+        return readContent(uri, caller, asCaller, (provider, source) -> {
+            android.os.ICancellationSignal signal = provider.createCancellationSignal();
+            if (signal != null) cancel.accept(() -> {
+                try { signal.cancel(); } catch (RemoteException | RuntimeException ignored) { }
+            });
+            android.content.res.AssetFileDescriptor content = provider.openAssetFile(source, uri, "r", signal);
+            if (content == null) throw new java.io.FileNotFoundException("Provider returned no install content");
+            return content;
+        });
+    }
+
+    @FunctionalInterface
+    private interface ContentRead<T> {
+        T read(android.content.IContentProvider provider, android.content.AttributionSource source)
+                throws RemoteException, java.io.IOException;
+    }
+
+    /** Installer and Windows Share preserve server-hosted providers' per-caller rows and permissions. */
+    private <T> T readContent(Uri uri, ApkPackage caller, boolean asCaller, ContentRead<T> operation)
+            throws java.io.IOException {
+        if (!mCallers.isSystem()) throw new SecurityException("Content read requires server identity");
         String authority = uri.getAuthority();
         if (authority == null || android.content.ContentProvider.getUserIdFromAuthority(authority, 0) != 0) {
             throw new java.io.FileNotFoundException("Only user 0 content is available");
         }
         ContentProviderHolder holder = mProviders.getContentProvider(null, "android",
                 android.content.ContentProvider.getAuthorityWithoutUserId(authority), true, true);
-        if (holder == null || holder.provider == null) {
-            throw new java.io.FileNotFoundException("No provider for install content");
-        }
+        if (holder == null || holder.provider == null) throw new java.io.FileNotFoundException("No content provider");
         try {
-            android.os.ICancellationSignal signal = holder.provider.createCancellationSignal();
-            if (signal != null) {
-                cancel.accept(() -> {
-                    try { signal.cancel(); } catch (RemoteException | RuntimeException ignored) { }
-                });
-            }
-            android.content.res.AssetFileDescriptor content;
             if (asCaller) {
-                // Only a provider object in this process observes a restored Binder identity.
                 if (!(holder.provider.asBinder() instanceof android.os.Binder)) {
-                    throw new SecurityException("Install content provider is not server hosted");
+                    throw new SecurityException("Content provider is not server hosted");
                 }
                 int pid = mAtm.installReadPid(caller);
                 if (pid <= 0 || !caller.packageName.equals(mCallers.packageForPid(pid))) {
@@ -561,27 +584,16 @@ public final class ActivityManagerService extends IActivityManager.Default {
                 long server = Binder.clearCallingIdentity();
                 try {
                     Binder.restoreCallingIdentity(((long) caller.uid() << 32) | (pid & 0xffffffffL));
-                    // Exactly the caller's attribution, as its own ContentResolver presents it;
-                    // the provider heads the chain with its own data source.
-                    content = holder.provider.openAssetFile(
-                            new android.content.AttributionSource.Builder(caller.uid()).setPid(pid)
-                                    .setPackageName(caller.packageName).build(), uri, "r", signal);
-                } finally {
-                    Binder.restoreCallingIdentity(server);
-                }
-            } else {
-                content = holder.provider.openAssetFile(
-                        new android.content.AttributionSource(android.os.Process.SYSTEM_UID, "android", null),
-                        uri, "r", signal);
+                    return operation.read(holder.provider, new android.content.AttributionSource.Builder(caller.uid())
+                            .setPid(pid).setPackageName(caller.packageName).build());
+                } finally { Binder.restoreCallingIdentity(server); }
             }
-            if (content == null) throw new java.io.FileNotFoundException("Provider returned no install content");
-            return content;
+            return operation.read(holder.provider,
+                    new android.content.AttributionSource(android.os.Process.SYSTEM_UID, "android", null));
         } catch (RemoteException died) {
-            throw new java.io.IOException("Install content provider unavailable", died);
+            throw new java.io.IOException("Content provider unavailable", died);
         } finally {
-            if (!holder.noReleaseNeeded && holder.connection != null) {
-                mProviders.removeContentProvider(holder.connection, true);
-            }
+            if (!holder.noReleaseNeeded && holder.connection != null) mProviders.removeContentProvider(holder.connection, true);
         }
     }
 
