@@ -82,7 +82,8 @@ void BindTakesTheNameForEveryCaller() {
         "bind: an unauthenticated caller gets EADDRINUSE for a name an app holds");
   Check(registry.NameOf(2) == std::nullopt && registry.NameOf(5) == std::nullopt,
         "bind: a refused bind leaves the caller's endpoint unnamed");
-  Check(registry.Resolve("lock").endpoint == 1, "bind: a refused bind leaves the first binding in place");
+  Check(registry.NameOf(1) == std::optional<std::string>("lock"),
+        "bind: a refused bind leaves the first binding in place");
   Check(registry.Bind("other", 1, kAppA) == -EINVAL, "bind: a socket that has a name cannot bind another (EINVAL)");
   Check(registry.Size() == 1, "bind: only the first bind holds a name");
 }
@@ -98,10 +99,15 @@ void NamesAreBytes() {
         "names: 107 bytes, all of sun_path after the NUL, fit");
   Check(registry.Bind(std::string(names::kMaxNameBytes + 1, 'y'), 7, kAppA) == -EINVAL,
         "names: a name longer than sun_path is EINVAL");
+  Check(registry.NameOf(1) == Bytes("a\0b", 3) && registry.NameOf(2) == Bytes("a\0c", 3) &&
+            registry.NameOf(3) == std::string("a") && registry.NameOf(4) == Bytes("a\0", 2) &&
+            registry.NameOf(5) == std::string(),
+        "names: each socket holds its own binary name");
+  for (int endpoint = 1; endpoint <= 5; ++endpoint) registry.Listen(endpoint);
   Check(registry.Resolve(Bytes("a\0b", 3)).endpoint == 1 && registry.Resolve(Bytes("a\0c", 3)).endpoint == 2 &&
             registry.Resolve("a").endpoint == 3 && registry.Resolve(Bytes("a\0", 2)).endpoint == 4 &&
             registry.Resolve(std::string()).endpoint == 5,
-        "names: each binary name resolves to its own socket");
+        "names: each listening binary name resolves to its own socket");
 }
 
 void ConnectFindsOnlyListeners() {
