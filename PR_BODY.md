@@ -95,7 +95,10 @@ is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
    `AbstractNames` registry (`compat/binder/abstract_names.h` in binderd): global
    bind collisions, ECONNREFUSED, the connect policy's EACCES, the unauthenticated
    class, release through the capability collector. Tests fdfa67a, 830f069,
-   6f7166e; implementation b46d262; real-Windows cases 16f27f1. CI: see "CI".
+   6f7166e; implementation b46d262; real-Windows cases 16f27f1; 25d903b keeps
+   the new broker code out of the binderd spans that host fixtures compile (CI
+   49739818441 caught it) and adds collector checks; df82c05 corrects who can
+   reach the hidden transport file (comments and docs). CI: see "CI".
 4. **not yet:** (b) the protected runtime through the local relay
    (`CreateLocalPair`, listener backlog, readiness); (c) the lifetime cases the
    relay adds (SCM_RIGHTS, fork/exec, process death there); (d) removal of
@@ -200,10 +203,14 @@ admission) and e9a050f (omitted policy and wrong runtime launch fields rejected)
 - System roles: `kSystemServer` → `system_server`, `kServiceManager` /
   `kContextManager` → `servicemanager`, `kLauncher` / `kOperator` (UID 2000) → `shell`.
 - **The unprotected runtime's transport for an abstract name** is a Winsock
-  AF_UNIX socket bound by the broker to a private hidden name of its own, in its
-  own security context; the broker connects an authorized client to it without
-  impersonating the client. Applications never receive or send a native path
-  for an abstract name, and the hidden file is deleted with the name.
+  AF_UNIX socket bound by the broker to a hidden name of its own under
+  `%LOCALAPPDATA%\Gesher\u`, in its own security context; the broker connects
+  an authorized client to it without impersonating the client. The guest library
+  never sends or receives a native path for an abstract name, and the hidden
+  file is deleted with the name. The directory grants AppContainer processes
+  nothing, so sandboxed apps cannot reach the file directly; without the
+  AppContainer sandbox, processes of the same Windows user could (they could
+  also read the path with a raw Winsock `getsockname` on their own socket).
 - **Check order:** a denied caller gets EACCES before the listener's backlog is
   looked at. Linux checks a full backlog first (`unix_stream_connect`: EAGAIN or
   a wait at lines 1735-1738, `security_unix_stream_connect` at 1768), so there a
@@ -346,8 +353,14 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   `peer_launch_policy_test.cc:20:28: error: expected namespace name`.
 - **49653792828, this branch at e9a050f:** green (the launch-policy commits and
   palmoni5's fixes).
-- **49739818441, this branch at 16f27f1** (main merged, the shared namespace for
-  the unprotected runtime, the real-Windows cases): running; result to be added.
+- **49739818441, this branch at 16f27f1:** failed in three host fixtures that
+  compile spans of `binderd.cc` (`artifact-preflight (native)`:
+  `ValueError: Ambiguous production span: accept` in `test_socket_bound_connect`;
+  `artifact-preflight (media)` and `build`: `broker-output.cc:158:36: error:
+  'abstract_names' is not a namespace-name` in `test_binder_output_ownership`;
+  `test_socket_pending_lifetime` would also have failed). Fixed in 25d903b;
+  the run was cancelled by the next dispatch.
+- **49743675065, this branch at 25d903b:** running; result to be added.
 - **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951: the tree
   of 6f7166e, so the new tests without b46d262, plus 16f27f1's test): running;
   expected to fail in `artifact-preflight (native)` (no `abstract_names.h`),
