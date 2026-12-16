@@ -85,7 +85,7 @@ public final class ProtectedRuntime {
         int pid = Zygote.nativeSpawnProtected(pkg.packageName, processName,
                 Zygote.windowsPath(pkg.apkPath), identity.archives().get(0).sha256(), signerDigest,
                 installationOwner, archiveIdentity(identity), pkg.uid(), targetSdk,
-                AndroidLaunchPolicy.of(pm.packages(), pkg, processName), startSeq, authorizedEnvironment.stream()
+                pm.androidLaunchPolicy(pkg, processName), startSeq, authorizedEnvironment.stream()
                         // These are derived from the service's sealed realm and exact
                         // process record. The remaining presentation/network settings
                         // pass through its independently enforced allowlist.

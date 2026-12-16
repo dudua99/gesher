@@ -38,6 +38,26 @@ descriptor through descriptor transfer or addressing another process is unsuppor
 
 ### Abstract AF_UNIX names (#733)
 
+**Not ready for merge:** the unprotected managed path below now has a shared
+name registry and connection-policy consumer. The protected runtime still needs
+its shared namespace, authorization and socket-reference lifetime through the
+broker's local relay; its per-application files do not meet that contract.
+
+The trusted package manager now owns the shared-UID seinfo target-SDK snapshot
+for its lifetime. At boot it takes the admitted members' minimum, including
+members not yet launched; a UID first installed later uses its first admitted
+member's SDK. Adding, updating or partially removing members does not change
+that SDK until the environment restarts. Removing the last member retires the
+group; a newly admitted group starts with its first member's SDK even if its
+numeric app ID is reused. The snapshot keeps raw manifest integers: a value
+outside the transport's 16-bit range is refused at launch, without failing
+package-manager boot or an already committed installation. Ordinary, non-shared packages still use their
+current manifest SDK. This prevents a live shared UID's subsequent processes
+from selecting a different `untrusted_app*` domain solely because its installed
+membership changed. The unprotected broker uses that authenticated policy; the
+protected relay integration remains unfinished. Verified-addon privilege and process-name selectors remain separate
+inputs, as in Android's `SharedUserSetting` and `seapp_contexts`.
+
 A Linux abstract name (`sun_path[0] == '\0'`, [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html)),
 which `LocalServerSocket(String)` and `LocalSocketAddress(String)` use, lives in
 one namespace per Gesher environment, as on Android, where every app shares the

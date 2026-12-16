@@ -43,10 +43,33 @@ final class NetworkAccess { static boolean localNetwork(ApkPackage p) { return f
 // Authorization selection is an explicit boundary. Production spawn must
 // replace caller-supplied isolation flags with this selected decision.
 final class SandboxOptOut { static boolean approved; static boolean isApproved(ApkPackage p) { return approved; } }
+final class PackageManager { static void invalidatePackageInfoCache() {} }
+final class Binder { static long clearCallingIdentity() { return 0; } static void restoreCallingIdentity(long value) {} }
 final class PackageManagerService {
     // The installed-package snapshot the production policy reads (shared-UID members).
     static final List<ApkPackage> installed = new ArrayList<>();
-    Collection<ApkPackage> packages() { return installed; }
+    private Map<String, ApkPackage> mPackages = new LinkedHashMap<>();
+    private final AndroidLaunchPolicy.Session mLaunchPolicy;
+    // Permission/event side effects and enabled-state persistence are explicit
+    // boundaries; admission, map publication and final removal are production.
+    private final java.util.concurrent.Executor mPackageEventExecutor = Runnable::run;
+    private final PermissionPublisher mPermissions = new PermissionPublisher();
+    private static final class PermissionPublisher {
+        Runnable publishPackage(ApkPackage pkg, Runnable publication, Object lock) {
+            publication.run(); return () -> {};
+        }
+    }
+    private static final class EnabledStore { void retire(String pkg, String owner) {} }
+    private EnabledStore enabledStore() { return new EnabledStore(); }
+    private void publishPackages(Map<String, ApkPackage> packages) { mPackages = packages; }
+    PackageManagerService() {
+        for (ApkPackage pkg : installed) mPackages.put(pkg.packageName, pkg);
+        mLaunchPolicy = new AndroidLaunchPolicy.Session(mPackages.values());
+    }
+    // PRODUCTION_PM_LAUNCH_POLICY
+    // PRODUCTION_PM_PUBLICATION
+    // PRODUCTION_PM_REMOVAL
+    Collection<ApkPackage> packages() { return mPackages.values(); }
     void preparePackageResources(ApkPackage pkg) { ResourcePublication.publish(pkg); }
 }
 // Synthetic publication sink: the real production spawn method calls this
@@ -77,6 +100,7 @@ final class ApkPackage {
     final Parsed parsed;
     private final int uid;
     private final boolean systemAddon;
+    private String sharedUser;
     static final class Parsed {
         private final int targetSdk;
         Parsed(int targetSdk) { this.targetSdk = targetSdk; }
@@ -95,6 +119,10 @@ final class ApkPackage {
     }
     int uid() { return uid; }
     boolean isSystemAddon() { return systemAddon; }
+    String sharedUserId() { return sharedUser; }
+    ApkPackage shared(String value) { sharedUser = value; return this; }
+    boolean uidPending() { return false; } // identity admission is an explicit boundary
+    void clearComponentStates() {}
     String enabledStateOwner() { return INSTALLATION; }
 }
 final class ApkEnrollmentVerifier {
@@ -203,6 +231,9 @@ public final class ProtectedStoragePublicationHost {
     }
     static int spawn(ApkPackage pkg) throws Exception { return spawn(pkg, pkg.packageName); }
     static int spawn(ApkPackage pkg, String processName) throws Exception {
+        return spawn(new PackageManagerService(), pkg, processName);
+    }
+    static int spawn(PackageManagerService pm, ApkPackage pkg, String processName) throws Exception {
         // Each attempt must invoke resource preparation; an earlier successful
         // launch cannot hide a removed, reordered or skipped boundary call.
         ResourcePublication.published = null;
@@ -216,7 +247,7 @@ public final class ProtectedStoragePublicationHost {
                     "GESHER_LAN=1", "GESHER_HOST_LOOPBACK=1", "GESHER_ISOLATION_APPROVED=1");
             // The current signature has six parameters, the preceding one five.
             Object[] arguments = method.getParameterCount() == 6
-                    ? new Object[]{new PackageManagerService(), pkg, processName, 1L, 35, environment}
+                    ? new Object[]{pm, pkg, processName, 1L, 35, environment}
                     : new Object[]{pkg, processName, 1L, 35, environment};
             try { return (Integer)method.invoke(null, arguments); }
             catch (InvocationTargetException error) {
@@ -255,6 +286,27 @@ public final class ProtectedStoragePublicationHost {
         ApkPackage addon = new ApkPackage(path, name, 10001, 34, true);
         expectPolicy("a verified system addon is privileged", 0x20022, addon, name, addon);
         expectPolicy("a system addon's GMS process is gmscore_app", 0x30022, addon, "com.google.android.gms:snet", addon);
+        // Keep one modeled PM across real production publication/removal and
+        // spawn methods. A fresh PM per launch would hide a Session bypass.
+        ApkPackage first = new ApkPackage(path, "fixture.shared.first", 10111, 25, false).shared("fixture.group");
+        ApkPackage second = new ApkPackage(path, "fixture.shared.second", 10111, 34, false).shared("fixture.group");
+        PackageManagerService.installed.clear();
+        PackageManagerService.installed.addAll(List.of(first, second));
+        PackageManagerService retained = new PackageManagerService();
+        retained.removePrepared(first.packageName);
+        Zygote.expectedPolicy = 0x10019;
+        check(spawn(retained, second, second.packageName) > 700,
+                "the actual PM accessor and JNI retain the boot SDK after partial removal");
+        ApkPackage update = new ApkPackage(path, second.packageName, 10111, 35, false).shared("fixture.group");
+        retained.publishPrepared(update, retained);
+        check(spawn(retained, update, update.packageName) > 700,
+                "production replacement publication preserves the active shared group SDK");
+        retained.removePrepared(update.packageName);
+        ApkPackage reborn = new ApkPackage(path, "fixture.shared.reborn", 10111, 35, false).shared("fixture.group");
+        retained.publishPrepared(reborn, retained);
+        Zygote.expectedPolicy = 0x10023;
+        check(spawn(retained, reborn, reborn.packageName) > 700,
+                "production final removal retires policy before reusing a numeric shared UID");
         // Control: a mismatched expected value must be reported by the native boundary,
         // so a passing scenario above is not a vacuous comparison.
         Zygote.expectedPolicy = 0x10023;
@@ -395,7 +447,9 @@ def main() -> None:
     print('production policy methods SHA256 ' + hashlib.sha256(methods.encode()).hexdigest(), flush=True)
     print('production launch policy SHA256 ' + hashlib.sha256(launch_policy.encode()).hexdigest(), flush=True)
     run(args, spawn, launch_policy, methods)
-    call = 'AndroidLaunchPolicy.of(pm.packages(), pkg, processName)'
+    call = 'pm.androidLaunchPolicy(pkg, processName)'
+    if call not in spawn:
+        call = 'AndroidLaunchPolicy.of(pm.packages(), pkg, processName)' # explicit historical comparison
     if call in spawn:
         # Mutation controls: a spawn that sends a constant, or drops the policy, must fail
         # the host. The harness is not satisfied by any value the production class did not select.
@@ -411,16 +465,40 @@ def main() -> None:
                 raise SystemExit('mutation control did not change production source: ' + label)
             print('mutation control (' + label + '): expecting the host to fail', flush=True)
             run(args, mutated, launch_policy, methods, expected_error=expected_error)
+    # Exercise a retained PM through its actual accessor and removal method.
+    pm_source = (ROOT / 'app/java/com/gesher/server/PackageManagerService.java').read_text()
+    accessor = function(pm_source, 'synchronized int androidLaunchPolicy(')
+    removal = function(pm_source, 'synchronized ApkPackage removePrepared(')
+    if not args.spawn_source_ref:
+        bypass = accessor.replace('mLaunchPolicy.of(', 'AndroidLaunchPolicy.of(')
+        if bypass == accessor:
+            raise SystemExit('session bypass mutation did not change production source')
+        run(args, spawn, launch_policy, methods,
+            expected_error='native admission received launch policy 0x10022, expected 0x10019',
+            pm_launch_policy=bypass)
+        missing_retire = removal.replace('mLaunchPolicy.retired(map.values(), p);', '')
+        if missing_retire == removal:
+            raise SystemExit('final retirement mutation did not change production source')
+        run(args, spawn, launch_policy, methods,
+            expected_error='native admission received launch policy 0x10019, expected 0x10023',
+            pm_removal=missing_retire)
 
 
-def run(args, spawn: str, launch_policy: str, methods: str, expected_error: str | None = None) -> None:
+def run(args, spawn: str, launch_policy: str, methods: str, expected_error: str | None = None,
+        pm_launch_policy: str | None = None, pm_removal: str | None = None) -> None:
     with tempfile.TemporaryDirectory(prefix='gesher-protected-policy-') as temporary:
         work = Path(temporary)
+        pm_source = (ROOT / 'app/java/com/gesher/server/PackageManagerService.java').read_text()
+        pm_host = SUPPORT.replace('// PRODUCTION_PM_LAUNCH_POLICY', pm_launch_policy or function(
+            pm_source, 'synchronized int androidLaunchPolicy(')).replace(
+            '// PRODUCTION_PM_PUBLICATION', function(pm_source,
+                'synchronized void publishPrepared(ApkPackage p, Object publicationLock)')).replace(
+            '// PRODUCTION_PM_REMOVAL', pm_removal or function(pm_source, 'synchronized ApkPackage removePrepared('))
         sources = {
             'AndroidLaunchPolicy.java': launch_policy,
             'Manifest.java': 'package android; public class Manifest { public static class permission { public static final String INTERNET = \"android.permission.INTERNET\"; } }',
             'ProtectedRuntime.java': spawn,
-            'ProtectedStoragePublicationHost.java': SUPPORT,
+            'ProtectedStoragePublicationHost.java': pm_host,
             'Device.java': 'package com.gesher.app; public class Device { public static String root; public static String dataDir() { return root; } }',
             'ExternalStorageAccess.java': '''package com.gesher.server;
 import java.io.*; import java.nio.file.*; import java.nio.charset.StandardCharsets; import java.util.Arrays;

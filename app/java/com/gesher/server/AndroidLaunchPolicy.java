@@ -5,7 +5,9 @@
 package com.gesher.server;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * The inputs besides the UID that Android's {@code seapp_contexts} uses to pick an app
@@ -27,6 +29,58 @@ final class AndroidLaunchPolicy {
     private static final String GSF = "com.google.android.gsf";
 
     private AndroidLaunchPolicy() {
+    }
+
+    /** One package-manager boot's shared-UID seinfo SDKs, not a process-global cache. */
+    static final class Session {
+        private final Map<Integer, Integer> sharedSdk = new HashMap<>();
+
+        Session(Collection<ApkPackage> bootPackages) {
+            // fixSeInfoLocked runs after Android's boot scan: include every admitted member,
+            // even one that has not launched. Installing/removing a member later must not
+            // move an already-running UID between untrusted_app domains until next boot.
+            for (ApkPackage member : bootPackages) {
+                if (shared(member)) {
+                    int sdk = member.parsed.getTargetSdkVersion();
+                    sharedSdk.merge(member.uid(), sdk, Math::min);
+                }
+            }
+        }
+
+        synchronized int of(Collection<ApkPackage> installed, ApkPackage pkg, String processName) {
+            if (!shared(pkg)) return AndroidLaunchPolicy.of(installed, pkg, processName);
+            // A shared UID first admitted after boot keeps its first member's SDK.
+            // Partial removal does not discard it. Final uninstall retires the group.
+            Integer sdk = sharedSdk.get(pkg.uid());
+            if (sdk == null) throw new IllegalStateException("Shared UID launch policy was not admitted");
+            boolean privileged = pkg.isSystemAddon();
+            for (ApkPackage member : installed) {
+                if (member.uid() == pkg.uid()) privileged |= member.isSystemAddon();
+            }
+            return pack(appClass(privileged, processName), sdk);
+        }
+
+        synchronized void admitted(ApkPackage pkg) {
+            if (shared(pkg)) {
+                int sdk = pkg.parsed.getTargetSdkVersion();
+                sharedSdk.putIfAbsent(pkg.uid(), sdk);
+            }
+        }
+
+        synchronized void retired(Collection<ApkPackage> installed, ApkPackage pkg) {
+            if (!shared(pkg)) return;
+            for (ApkPackage member : installed) {
+                if (member.uid() == pkg.uid()) return;
+            }
+            // PackageUids keeps an app-ID tombstone after the last member, but
+            // a newly admitted group (possibly a new signer) has fresh seinfo.
+            sharedSdk.remove(pkg.uid());
+        }
+
+        private static boolean shared(ApkPackage pkg) {
+            String name = pkg.sharedUserId();
+            return name != null && !name.isEmpty();
+        }
     }
 
     /**
