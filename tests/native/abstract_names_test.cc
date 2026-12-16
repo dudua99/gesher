@@ -166,6 +166,39 @@ void UnauthenticatedCallersStayApart() {
   Check(ConnectStatus(registry, "app", kUnauthenticated) == -EACCES, "unauthenticated: they cannot reach an app");
 }
 
+// Invalid authenticated metadata must not become authority to use tooling IPC.
+// Exercise the registry's actual resolve/authorize sequence in both directions.
+void InvalidApplicationsCannotConnect() {
+  const SecurityContext invalid[] = {
+      names::ContextOf(names::Caller::kApplication, 10061, std::nullopt),
+      names::ContextOf(names::Caller::kApplication, 10062, std::nullopt),
+      names::ContextOf(names::Caller::kApplication, 10061, LaunchPolicy{static_cast<AppClass>(0), 34}),
+      names::ContextOf(names::Caller::kApplication, 1000, LaunchPolicy{AppClass::kOrdinary, 34}),
+  };
+  const SecurityContext peers[] = {kUnauthenticated, kAppA, kAppB,
+      names::ContextOf(names::Caller::kSystemServer, 1000, std::nullopt)};
+  for (const auto& app : invalid) {
+    Registry registry;
+    Check(registry.Bind("invalid", 1, app) == 0 && registry.Listen(1),
+          "invalid identity: binding still reserves one global name");
+    Check(registry.Bind("invalid", 2, kAppA) == -EADDRINUSE,
+          "invalid identity: a reserved name keeps global collisions");
+    for (const auto& peer : peers) {
+      Check(ConnectStatus(registry, "invalid", peer) == -EACCES,
+            "invalid identity: every peer is denied a connection to its listener");
+      Check(names::Authorize(app, peer) == -EACCES,
+            "invalid identity: it is denied a connection to every peer");
+    }
+    for (const auto& other : invalid) {
+      Check(ConnectStatus(registry, "invalid", other) == -EACCES &&
+            names::Authorize(app, other) == -EACCES,
+            "invalid identity: even itself and other invalid applications are denied");
+    }
+  }
+  Check(names::Authorize(kUnauthenticated, kUnauthenticated) == 0,
+        "invalid identity: genuine unauthenticated tools still reach each other");
+}
+
 void ReleaseFreesTheName() {
   Registry registry;
   registry.Bind("lock", 1, kAppA);
@@ -185,11 +218,11 @@ void CallerContexts() {
   const auto expected = policy::ForApplication(10061, LaunchPolicy{AppClass::kOrdinary, 34});
   Check(expected && app.domain == expected->domain && app.level == expected->level,
         "caller: an app's context comes from its UID and trusted launch policy");
-  Check(names::ContextOf(Caller::kApplication, 10061, std::nullopt).domain == policy::Domain::kUnauthenticated,
-        "caller: an app enrolled without a launch policy is unauthenticated, never a guessed domain");
+  Check(names::ContextOf(Caller::kApplication, 10061, std::nullopt).domain == policy::Domain::kInvalid,
+        "caller: an app enrolled without a launch policy is invalid, never a tooling caller");
   Check(names::ContextOf(Caller::kApplication, 1000, LaunchPolicy{AppClass::kOrdinary, 34}).domain ==
-            policy::Domain::kUnauthenticated,
-        "caller: an app UID outside 10000-19999 with an ordinary policy is unauthenticated");
+            policy::Domain::kInvalid,
+        "caller: an app UID outside 10000-19999 with an ordinary policy is invalid");
   Check(names::ContextOf(Caller::kSystemServer, 1000, std::nullopt).domain == policy::Domain::kSystemServer,
         "caller: the system server role is system_server");
   Check(names::ContextOf(Caller::kServiceManager, 1000, std::nullopt).domain == policy::Domain::kServiceManager,
@@ -209,6 +242,7 @@ int main() {
   ConnectFindsOnlyListeners();
   ConnectFollowsBothSelinuxLayers();
   UnauthenticatedCallersStayApart();
+  InvalidApplicationsCannotConnect();
   ReleaseFreesTheName();
   CallerContexts();
   std::printf("abstract names: %d checks, %d failures\n", g_checks, g_failures);

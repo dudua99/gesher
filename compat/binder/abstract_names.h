@@ -44,7 +44,8 @@ enum class Caller : uint8_t {
 };
 
 // The SELinux context Android would give the caller. An app without a valid
-// trusted launch policy gets the unauthenticated class, never a guessed domain.
+// trusted launch policy is invalid and cannot connect to any class, including
+// unauthenticated tools or another invalid application.
 inline android_connect::SecurityContext ContextOf(Caller caller, uint32_t uid,
                                                   std::optional<android_connect::LaunchPolicy> policy) {
   using android_connect::SystemRole;
@@ -53,13 +54,13 @@ inline android_connect::SecurityContext ContextOf(Caller caller, uint32_t uid,
       if (policy) {
         if (const auto context = android_connect::ForApplication(uid, *policy)) return *context;
       }
-      break;
+      return android_connect::Invalid();
     case Caller::kSystemServer: return android_connect::ForSystemRole(SystemRole::kSystemServer);
     case Caller::kServiceManager: return android_connect::ForSystemRole(SystemRole::kServiceManager);
     case Caller::kShell: return android_connect::ForSystemRole(SystemRole::kShell);
-    case Caller::kUnknown: break;
+    case Caller::kUnknown: return android_connect::Unauthenticated();
   }
-  return android_connect::Unauthenticated();
+  return android_connect::Invalid();
 }
 
 // connect(2)'s policy step: 0, or -EACCES (Android's result for a denied

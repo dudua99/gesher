@@ -65,6 +65,9 @@ enum class Domain : uint8_t {
   kSystemServer, kServiceManager, kShell,
   // Not an Android domain: a caller with no authenticated identity (DESIGN.md section 6).
   kUnauthenticated,
+  // Authenticated application identity with absent or invalid trusted metadata.
+  // It must never enter the mutually reachable unauthenticated tooling class.
+  kInvalid,
 };
 
 // The non-app processes the broker authenticates by role.
@@ -171,10 +174,14 @@ constexpr SecurityContext ForSystemRole(SystemRole role) {
 }
 
 constexpr SecurityContext Unauthenticated() { return {Domain::kUnauthenticated, Level{}, false}; }
+constexpr SecurityContext Invalid() { return {Domain::kInvalid, Level{}, false}; }
 
 // May `client` connect to a listener created by `server`? Callers return
 // EACCES for every denial, Android's result for a refused connectto.
 constexpr ConnectDecision Decide(const SecurityContext& client, const SecurityContext& server) {
+  if (client.domain == Domain::kInvalid || server.domain == Domain::kInvalid) {
+    return ConnectDecision::kDeniedUnauthenticated;
+  }
   const bool client_unauthenticated = client.domain == Domain::kUnauthenticated;
   const bool server_unauthenticated = server.domain == Domain::kUnauthenticated;
   if (client_unauthenticated || server_unauthenticated) {

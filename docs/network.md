@@ -76,7 +76,9 @@ included:
   UID and trusted launch policy (`android_connect_policy.h`), never from the
   guest. A denial gives `EACCES` and leaves the binding as it is. Processes with
   no authenticated identity form one class that reaches only itself (a Gesher
-  choice for callers that are not apps).
+  choice for callers that are not apps). An authenticated app whose trusted
+  policy or UID cannot be validated is denied every connection; it never enters
+  that tooling class.
 - The name is freed when the broker's capability collector finds the last
   reference to the bound socket gone, in any process: fork, exec and
   `SCM_RIGHTS` keep it, the death of the binding process alone does not free it.
