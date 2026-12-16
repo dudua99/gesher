@@ -39,9 +39,15 @@ struct IDataTransferManagerStatics2 : IInspectable {
   virtual HRESULT STDMETHODCALLTYPE IsSupported(boolean_t* result) = 0;
 };
 
+struct IRandomAccessStreamReference;
+
 struct IDataPackagePropertySet : IInspectable {
   virtual HRESULT STDMETHODCALLTYPE get_Title(HSTRING* value) = 0;
   virtual HRESULT STDMETHODCALLTYPE put_Title(HSTRING value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Description(HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE put_Description(HSTRING value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Thumbnail(IRandomAccessStreamReference** value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE put_Thumbnail(IRandomAccessStreamReference* value) = 0;
 };
 
 struct IDataPackage : IInspectable {
@@ -115,6 +121,24 @@ struct IDataPackageView : IInspectable {
 
 struct IDataPackagePropertySetView : IInspectable {
   virtual HRESULT STDMETHODCALLTYPE get_Title(HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Description(HSTRING* value) = 0;
+  virtual HRESULT STDMETHODCALLTYPE get_Thumbnail(IRandomAccessStreamReference** value) = 0;
+};
+
+// Windows.Storage.Streams (windows.storage.streams.idl).
+struct IRandomAccessStreamReference : IInspectable {
+  // IAsyncOperation<IRandomAccessStreamWithContentType>
+  virtual HRESULT STDMETHODCALLTYPE OpenReadAsync(IInspectable** operation) = 0;
+};
+
+struct IRandomAccessStreamReferenceStatics : IInspectable {
+  // `file` is an IStorageFile.
+  virtual HRESULT STDMETHODCALLTYPE CreateFromFile(IInspectable* file,
+                                                   IRandomAccessStreamReference** reference) = 0;
+};
+
+struct IRandomAccessStream : IInspectable {
+  virtual HRESULT STDMETHODCALLTYPE get_Size(UINT64* value) = 0;
 };
 
 struct IStorageFileStatics : IInspectable {
@@ -181,6 +205,18 @@ inline constexpr IID IID_IDataPackagePropertySetView = {
     0xb94cec01, 0x0c1a, 0x4c57, {0xbe, 0x55, 0x75, 0xd0, 0x12, 0x89, 0x73, 0x5d}};
 inline constexpr IID IID_IStorageFileStatics = {
     0x5984c710, 0xdaf2, 0x43c8, {0x8b, 0xb4, 0xa4, 0xd3, 0xea, 0xcf, 0xd0, 0x3f}};
+// Windows.Storage.IStorageFile.
+inline constexpr IID IID_IStorageFile = {
+    0xfa3f6186, 0x4214, 0x428c, {0xa6, 0x4c, 0x14, 0xc9, 0xac, 0x73, 0x15, 0xea}};
+inline constexpr IID IID_IRandomAccessStreamReference = {
+    0x33ee3134, 0x1dd6, 0x4e3a, {0x80, 0x67, 0xd1, 0xc1, 0x62, 0xe8, 0x64, 0x2b}};
+inline constexpr IID IID_IRandomAccessStreamReferenceStatics = {
+    0x857309dc, 0x3fbf, 0x4e7d, {0x98, 0x6f, 0xef, 0x3b, 0x1a, 0x07, 0xa9, 0x64}};
+inline constexpr IID IID_IRandomAccessStream = {
+    0x905a0fe1, 0xbc53, 0x11df, {0x8c, 0x49, 0x00, 0x1e, 0x4f, 0xc6, 0x86, 0xda}};
+// IAsyncOperation<IRandomAccessStreamWithContentType>.
+inline constexpr IID IID_IAsyncOperation_IRandomAccessStreamWithContentType = {
+    0xc4a57c5e, 0x32b0, 0x55b3, {0xad, 0x13, 0xce, 0x1c, 0x23, 0x04, 0x1e, 0xd6}};
 inline constexpr IID IID_IStorageItem = {
     0x4207a996, 0xca2f, 0x42f7, {0xbd, 0xe8, 0x8b, 0x10, 0x45, 0x7a, 0x7f, 0x30}};
 // IIterable<IStorageItem>, IIterator<IStorageItem>, IVectorView<IStorageItem>.
