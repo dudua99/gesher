@@ -19,8 +19,10 @@ import java.util.function.BooleanSupplier;
  * (docs/windows-share.md). Windows targets read files, not Android content URIs, so
  * each stream the sender could delegate is copied once into a private directory
  * for one share, under its provider's display name. The directory is removed when
- * Windows has released the share, when preparing it fails, or by the next server's
- * sweep after a crash. Plain Java: no Android or Windows dependency.
+ * the share is over (Windows completed or released it, the 30-second grace period
+ * after a dismissal or a failed request expired, or the 30-minute limit passed),
+ * when preparing it fails, or by the next server's sweep after a crash. Plain Java:
+ * no Android or Windows dependency.
  */
 final class WindowsShareFiles {
     static final int MAX_FILES = 64;
