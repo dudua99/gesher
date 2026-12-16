@@ -61,9 +61,12 @@ included:
   reference to the bound socket gone, in any process: fork, exec and
   `SCM_RIGHTS` keep it, the death of the binding process alone does not free it.
 
-The broker binds the native Winsock transport to a private hidden name of its
-own (`%LOCALAPPDATA%\Gesher\u\<device>-<digits>`), in its own security context,
-and connects to it for an authorized caller; applications never see or open it.
+The broker binds the native Winsock transport to a hidden name of its own
+(`%LOCALAPPDATA%\Gesher\u\<device>-<digits>`), in its own security context,
+and connects to it for an authorized caller; the guest library never sends or
+receives that path. The directory grants no AppContainer access, so a sandboxed
+application cannot reach the file directly; without the AppContainer sandbox,
+other processes of the same Windows user could.
 `getsockname`, `getpeername` and `accept` report the abstract form with its
 exact length.
 

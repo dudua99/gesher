@@ -3870,8 +3870,10 @@ int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t secti
   if (imported.view->Data()->native_family != 1 || imported.view->Data()->native_type != 1)
     return -EOPNOTSUPP;
   // A pathname is bound with the caller's own access to its directory. An
-  // abstract name's transport is the broker's: it binds a private hidden name
-  // in its own context, which no application can open or connect to itself.
+  // abstract name's transport is the broker's: it binds a hidden name under
+  // %LOCALAPPDATA% in its own context. That directory grants no AppContainer
+  // access, so a sandboxed application cannot open or connect to it itself;
+  // without the sandbox, processes of the same Windows user could.
   std::optional<CallerImpersonation> caller;
   auto owner = android_connect::Unauthenticated();
   if (abstract) {
