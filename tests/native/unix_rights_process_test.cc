@@ -1933,13 +1933,20 @@ void AbstractNamespaceAcrossProcesses() {
   const bool started = StartChild("--abstract-connect", -1, HexOf(name), &connecting);
   pollfd ready = {listener, POLLIN, 0};
   const int accepted = started && poll(&ready, 1, 10000) == 1 ? accept(listener, nullptr, nullptr) : -1;
+  const int accept_error = accepted < 0 ? errno : 0;
   char byte = 0;
   const timeval timeout = {5, 0};
-  const bool received = accepted >= 0 &&
-      setsockopt(accepted, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0 &&
-      recv(accepted, &byte, 1, 0) == 1 && byte == 'a';
+  const ssize_t got = accepted >= 0 &&
+      setsockopt(accepted, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) == 0
+      ? recv(accepted, &byte, 1, 0) : -2;
+  const int recv_error = got < 0 ? errno : 0;
+  const bool received = got == 1 && byte == 'a';
+  const int client_status = started ? WaitChild(&connecting) : -1;
+  // The child's exit status says which step failed (ChildAbstractConnect).
+  std::printf("ABSTRACT_CONNECT accepted=%d accept_errno=%d recv=%d recv_errno=%d client_exit=%d\n",
+              accepted >= 0 ? 1 : 0, accept_error, static_cast<int>(got), recv_error, client_status);
   Check("abstract: another process connects, and its byte arrives", received);
-  Check("abstract: the client saw the listener's name as its peer", WaitChild(&connecting) == 0);
+  Check("abstract: the client saw the listener's name as its peer", client_status == 0);
   Check("abstract: the accepted socket's own name is the listener's",
         accepted >= 0 && AbstractNameIs(accepted, false, name));
   if (accepted >= 0) close(accepted);
@@ -1960,8 +1967,9 @@ void AbstractNamespaceAcrossProcesses() {
   listener = -1;
   Check("abstract: after this process closes it, the name is still bound (the child holds it)",
         held && closed && RunAbstractChild("--abstract-bind", name) == EADDRINUSE);
-  Check("abstract: and still accepts connections",
-        held && RunAbstractChild("--abstract-connect", name) == 0);
+  const int held_status = held ? RunAbstractChild("--abstract-connect", name) : -1;
+  std::printf("ABSTRACT_HELD_CONNECT client_exit=%d\n", held_status);
+  Check("abstract: and still accepts connections", held_status == 0);
   const bool killed = held && TerminateProcess(holder.process, 9) != FALSE && WaitChild(&holder) == 9;
   int rebound = -1, tries = 0;
   const bool freed = killed && AbstractBindWithin(name, 5000, &rebound, &tries);
