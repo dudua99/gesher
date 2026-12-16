@@ -4,6 +4,13 @@ Read RULES.md first. This continues PR gesher-runtime/gesher#862 (branch `feat/p
 on the fork; the PR's head is the fork branch). Do NOT open a new PR and do not force-push: new
 commits on the same branch update #862.
 
+## Update 08:30 UTC: palmoni5 reviewed step (a)
+Read the new review at the end of `tasks/issue-733-review.md`. Summary: step (a) is "partially
+compliant"; he pushed `2a625c0ad` and `acb511560` on top of `df82c05df` (keep them; fetch first).
+Still blocking merge, in his words: "The protected runtime still lacks the required shared broker
+namespace/relay" and "Actual Windows integration remains required". So continue with step (b), the
+protected runtime through the local relay, then (c)-(e). Do not reopen what he settled in (a).
+
 ## Round 2c (2026-12-16 07:00 UTC): continue with the shared namespace itself
 The previous session finished steps 1 and 2 of PR_BODY's "Status of this push" (the connect
 policy table, 114 checks; the trusted launch policy carried into `Enroll`/`Register`; ci.yml run

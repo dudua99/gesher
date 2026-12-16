@@ -62,3 +62,13 @@ Consequently, the earlier design sketch's “same UID or system; optionally all 
 
 The current per-app namespace remains a merge blocker under the maintainer's explicit shared-namespace decision. CI success does not resolve it; this note adds contract evidence, not an approval or a claim that the redesign is implemented.
 
+
+
+## Review on #862, palmoni5, COMMENTED, 2026-12-16 08:27 UTC (verbatim)
+
+Reviewed commit: acb511560a80e74c84b52b5ad195867bf5d14370. Scope: partially compliant, full PR remains blocked. Two independently reviewed follow-ups were integrated over contributor head df82c05 without replacing its new shared-registry implementation. Shared UID seinfo SDK is retained for the environment session, retired after the complete group is removed, and raw SDK values are checked at the wire boundary. Authenticated applications with missing/invalid policy or invalid UID now have an explicit invalid identity that denies all connects; genuine unauthenticated tool behavior remains intact. Independent strict QA verified final focused file hashes, Java40/publication41+7 controls, sanitized registry110/policy114/collector45 and x64/ARM64 builds; semantic mutations catch both unsafe downgrades and removed denial. Approved for partial CI publication only. The protected runtime still lacks the required shared broker namespace/relay, so this is not merge approval. Actual Windows integration remains required.
+
+
+Commits palmoni5 pushed to the branch over df82c05df before this review:
+- 2a625c0ad fix(runtime): retain and retire shared UID launch policy safely
+- acb511560 fix(binder): deny abstract connections with invalid app identity
