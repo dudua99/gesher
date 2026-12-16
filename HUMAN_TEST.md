@@ -100,7 +100,7 @@ In "x64 Native Tools Command Prompt for VS 2022", from the repository root:
 
 Expected: no compiler warnings, no `FAIL` lines, last line
 
-    abstract names: 53 checks, 0 failures
+    abstract names: 110 checks, 0 failures
 
 and `echo %errorlevel%` prints `0`.
 
@@ -130,7 +130,14 @@ Expected (these are the same commands as the CI `native-libs` track): 14
 
 a line `ABSTRACT_LAST_REFERENCE bind_attempts=<n>` (report n; 1 means the name
 was free at the first bind after the holder died), and the last line ends with
-` checks, 0 failures`.
+` checks, 0 failures`. Since a0095da the run also prints
+
+    ABSTRACT_CONNECT accepted=1 accept_errno=0 recv=1 recv_errno=0 client_exit=0
+    ABSTRACT_HELD_CONNECT client_exit=0
+
+Report both lines whatever they say. Before a0095da the three connection cases
+failed on Windows (CI 49743675065); a `client_exit=203` there means the client's
+send was refused.
 
 Nothing is left in the broker's hidden directory for this device afterwards:
 
@@ -139,7 +146,23 @@ Nothing is left in the broker's hidden directory for this device afterwards:
 prints the same `Count` before and after the run (the test cleans up its own
 pathname files; the broker deletes each abstract name's hidden file with it).
 
-### 5.3 Not covered manually yet
+### 5.3 Step (b) so far: the protected broker's listener queue (MSVC, no install)
+
+Branch head a0095da or later. In "x64 Native Tools Command Prompt for VS 2022",
+from the repository root:
+
+    cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\local_listener_test.cc /Fe:local-listener-test.exe
+    local-listener-test.exe
+
+Expected: no compiler warnings, no `FAIL` lines, last line
+
+    local listener: 37 checks, 0 failures
+
+and `echo %errorlevel%` prints `0`. Nothing else of step (b) can be run by hand
+yet: the queue is not wired into the protected relay, so an installed app still
+behaves as in sections 1-3.
+
+### 5.4 Not covered manually yet
 
 EACCES between two real apps needs two enrolled apps with launch policies in one
 broker. Installed apps use the protected runtime, which gets the shared namespace

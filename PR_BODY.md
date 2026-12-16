@@ -98,14 +98,31 @@ is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
    6f7166e; implementation b46d262; real-Windows cases 16f27f1; 25d903b keeps
    the new broker code out of the binderd spans that host fixtures compile (CI
    49739818441 caught it) and adds collector checks; df82c05 corrects who can
-   reach the hidden transport file (comments and docs). CI: see "CI".
-4. **not yet:** (b) the protected runtime through the local relay
-   (`CreateLocalPair`, listener backlog, readiness); (c) the lifetime cases the
-   relay adds (SCM_RIGHTS, fork/exec, process death there); (d) removal of
-   `abstract_unix.{h,cc}`, the TEMP/hash files and the 8.3 fallback, which the
-   protected runtime and broker-less processes still use; (e) real-Windows CI for
-   two protected apps. The per-application mechanism is still the merge blocker
-   the review names for the protected runtime.
+   reach the hidden transport file (comments and docs). palmoni5's 2a625c0
+   (shared-UID launch policy retained and retired safely) and acb5115 (an app
+   with a missing or invalid policy or UID can connect to nothing) follow.
+   **A real-Windows failure in (a), fixed in a0095da:** CI 49743675065 at
+   25d903b failed three cases of `unix_rights_process_test` (a connection from
+   another process, its peer name, a connect to a listener a child holds).
+   `ReadNamedEnd` told the client end from the accepted end by which native
+   name is a hidden broker name; an abstract listener's transport name is a
+   hidden name too, so both ends were refused and send/receive failed. The
+   callers now pass the connection's client name (39a994a makes the test print
+   which step fails). CI on a0095da: see "CI".
+4. (b) **started**, the protected runtime through the local relay:
+   `compat/binder/local_listener.h` (a2d5cb4 test, aca153e implementation), the
+   broker's queue for an abstract listener, host-tested against Linux (backlog,
+   order of ECONNREFUSED / EAGAIN / EACCES, accept order, SO_PEERCRED of both
+   ends, ECONNRESET on close); 562ae34 keeps SO_PEERCRED per end of a protected
+   `LocalPair` (no behavior change). Not wired yet: the relay listener host, the
+   server end that exists before accept, the `kLocal*` relay operations and the
+   guest's switch to a relay placeholder (DESIGN.md section 7, "Progress on (b)").
+5. **not yet:** (c) the lifetime cases the relay adds (SCM_RIGHTS, fork/exec,
+   process death there); (d) removal of `abstract_unix.{h,cc}`, the TEMP/hash
+   files and the 8.3 fallback, which the protected runtime and broker-less
+   processes still use; (e) real-Windows CI for two protected apps. The
+   per-application mechanism is still the merge blocker the review names for
+   the protected runtime.
 
 ## Before and after, as the application sees it
 
@@ -122,6 +139,27 @@ is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
 Today the protected runtime (the default install) still has the round-1 column.
 
 ## Changes in this push
+
+### Step (b) started, and the fix for (a) on real Windows
+
+- `compat/binder/local_listener.h` (new, portable, not wired yet):
+  `Queue<Pending>`: `Listen(backlog, caller)` (capped at somaxconn 4096; again
+  on a listener: new backlog and caller credentials), `Admit(pending, client,
+  policy, &credentials)` (ECONNREFUSED, then EAGAIN for a queue longer than the
+  backlog, then the policy's result; the client sees the listener's
+  credentials, the accepted end the client's), `Accept` (oldest first, EINVAL
+  before listen, EAGAIN when empty), `Ready` (POLLIN), `Close` (the queued
+  connections, to reset with ECONNRESET). Test: `tests/native/local_listener_test.cc`
+  + `tools/test_local_listener.py` (Linux `native` preflight) and a
+  `cl /std:c++17 /W4 /WX` step in `windows-host-contracts`.
+- `loopback_datagram.inc`: each end of a `LocalPair` has its own SO_PEERCRED;
+  `CreateLocalPair` gives both ends the creator, so socketpair is unchanged.
+- `binderd.cc` / `socket_io_broker.inc`: `ReadNamedEnd` takes the connection's
+  client name and finds the end by it (`CheckNamedEnd`, the dead-queue sweep
+  and socket I/O authentication pass it), instead of guessing from which name
+  is hidden, which failed on abstract connections.
+- `unix_rights_process_test`: prints the accept and recv results and the
+  connecting child's exit status (`ABSTRACT_CONNECT`, `ABSTRACT_HELD_CONNECT`).
 
 ### The shared namespace, unprotected runtime (b46d262)
 
@@ -217,6 +255,50 @@ admission) and e9a050f (omitted policy and wrong runtime launch fields rejected)
   denied caller may see EAGAIN, or wait, before its EACCES.
 
 ## Validation
+
+### This push: the listener queue, per-end credentials, the (a) fix (at a0095da, real output)
+
+```
+$ python3 tools/test_local_listener.py --sanitize
+local listener: 37 checks, 0 failures
+```
+
+Failing before (at a2d5cb4, the test without aca153e):
+
+```
+tests/native/local_listener_test.cc:24:10: fatal error: ../../compat/binder/local_listener.h: No such file or directory
+FAIL  local listener: build failed
+```
+
+Sensitivity (each mutation of `local_listener.h` separately):
+
+| Mutation | Failures |
+| --- | --- |
+| full at `size() >= backlog` instead of `>` | 9 |
+| the policy checked before a full queue | 1 |
+| the two ends' credentials swapped | 3 |
+| close returns no queued connection | 1 |
+| a negative backlog not capped at somaxconn | 1 |
+| a closed listener may listen again | 1 |
+| a second listen keeps the first caller's credentials | build fails (`caller` unused, `-Werror`) |
+
+Unchanged and passing at a0095da, all with `--sanitize` where they take it:
+`test_socket_io_broker.py` (1202, its `ReadNamedEnd` stand-in takes the client
+name now), `test_socket_bound_connect.py` (163), `test_socket_pending_lifetime.py`
+(45), `test_named_stream_slots.py` (33), `test_named_stream_io.py` (20),
+`test_named_recvfrom.py` (74), `test_socket_control_busy.py` (495),
+`test_socket_lifetime_graph.py` (24), `test_socket_shared_lifecycle.py` (93),
+`test_unix_rights_delivery.py` (438), `test_abstract_names.py` (110),
+`test_android_connect_policy.py` (114), `test_binder_output_ownership.py`
+(1784), `test_binder_reply_allocations.py` (149), `test_binder_startup.py`,
+`test_named_sweep_snapshot.py`, `test_rights_process_quota.py` (15); the
+`tools/ci` unit tests.
+
+Compilation with llvm-mingw 20261006 (`-std=gnu++20 -Wall -Wextra -Werror`, the
+project's definitions, bionic `android-16.0.0_r4` uapi headers, syntax only):
+`binderd.cc` (with the fix), `loopback_relay.cc` (with `loopback_datagram.inc`
+after 562ae34), `unix_rights_process_test.cc`; `local_listener_test.cc` as C++17
+with `-Wpedantic -Wconversion`. The (a) fix runs only on Windows: CI below.
 
 ### The shared namespace, unprotected runtime (at 16f27f1, real output)
 
@@ -360,7 +442,23 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   'abstract_names' is not a namespace-name` in `test_binder_output_ownership`;
   `test_socket_pending_lifetime` would also have failed). Fixed in 25d903b;
   the run was cancelled by the next dispatch.
-- **49743675065, this branch at 25d903b:** running; result to be added.
+- **49743675065, this branch at 25d903b:** failed only in `test-native`
+  (windows-2022 and windows-2025; `test` and `ci-required` follow from it), the
+  real-Windows abstract cases of `unix_rights_process_test`:
+
+  ```
+    abstract: another process connects, and its byte arrives                 FAIL
+    abstract: the client saw the listener's name as its peer                 FAIL
+    abstract: the accepted socket's own name is the listener's               ok
+    abstract: after this process closes it, the name is still bound (the child holds it) ok
+    abstract: and still accepts connections                                  FAIL
+  unix rights processes: 750 checks, 3 failures
+  ```
+
+  Every other case of the suite passed. Cause and fix: a0095da (see "Status").
+- **49795908435, this branch at 39a994a** (the diagnostic print): cancelled by
+  the next dispatch before its Windows tests ran.
+- **49800441560, this branch at a0095da:** running; result to be added.
 - **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951 has the
   tree of 6f7166e: the new tests without b46d262; e8276b4 adds 16f27f1's test):
   fails where intended. `artifact-preflight (native)`:
@@ -387,6 +485,11 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
 
 ## Not verified
 
+- `local_listener.h` is not used by any production path yet: no protected app
+  can bind or connect an abstract name through the broker. Its behavior on
+  Windows is only the MSVC host test.
+- The (a) fix was diagnosed from the code and the failing CI output, not from a
+  run here; the CI run on a0095da is its evidence.
 - Nothing ran on Windows from this session; MSVC `/W4 /WX` of the new test, the
   `peer_launch_policy_test` run, the protected probes and the installed launches
   (HUMAN_TEST.md section 0) are CI or manual.

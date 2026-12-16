@@ -353,6 +353,38 @@ Plan for (b), read at 25d903b (for the next session; not started):
   Windows host) for bind/connect/accept/backlog/readiness/credentials through the
   relay; a protected two-app CI track for (e).
 
+Progress on (b) (2026-12-16, second session):
+- Done, portable and host-tested: `compat/binder/local_listener.h` `Queue<Pending>`
+  (a2d5cb4 test, aca153e implementation), the listener side from piece (1):
+  backlog capped at somaxconn and full when the queue is longer than it
+  (`unix_recvq_full`), ECONNREFUSED and EAGAIN before the policy's EACCES
+  (Linux's order in `unix_stream_connect`, so the protected path will not need
+  the order caveat of (a)), accept in order and EINVAL before listen, SO_PEERCRED
+  of both ends (`copy_peercred` / `init_peercred`, `update_peercred` on a second
+  listen), and the queued connections returned on close for ECONNRESET
+  (`unix_release_sock`, embryos).
+- Done, structural: piece (3), per-end SO_PEERCRED in `LocalPair` (562ae34; a
+  socketpair still reports its creator on both ends).
+- Fixed in (a) on the way (a0095da): `ReadNamedEnd` told a named connection's
+  ends apart by which native name is hidden, and an abstract listener's
+  transport name is hidden too; it now finds the end by the connection's own
+  client name. The relay design for (b) does not use hidden names at all.
+- Next, in order: (b1) a broker `LocalListener` host in `loopback_datagram.inc`
+  that owns a `Queue<std::shared_ptr<LocalPair>>` and the listener's readiness
+  (`Ready()` into its snapshot as readable); (b2) a `LocalPair` whose server
+  end has no kernel identity until accept: the client may send before accept
+  (Linux connects the client at once), so the server end queues bytes with no
+  identity, and `rights.enqueue` to an end without identity must be refused
+  (EAGAIN would differ from Linux; the precise rule belongs to (c)); (b3)
+  `kLocalBind` / `kLocalListen` / `kLocalConnect` / `kLocalAccept` as new
+  `DatagramOperation` values after `kClose` (main has none of these numbers;
+  grep before adding), with `g_abstract_names` shared with (a) and the
+  resolve, policy, pair creation and queue insertion under one broker lock;
+  (b4) the guest swap of a protected AF_UNIX stream description to a relay
+  placeholder at its first abstract bind or connect. Each is a test-then-change
+  pair; (b3) and (b4) need the protected admission fixture
+  (`binder_protected_admission_test`) extended first.
+
 1. `test(binder)`: table-driven host test of the connect policy, rows 1-28 (fails: no policy).
 2. `feat(binder)`: `android_connect_policy.h` (pure, unused).
 3. `test` + `refactor(launch)`: unprotected launch policy through `Enroll` (no behavior change).
