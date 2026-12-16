@@ -4,6 +4,33 @@ Read RULES.md first. This continues PR gesher-runtime/gesher#862 (branch `feat/p
 on the fork; the PR's head is the fork branch). Do NOT open a new PR and do not force-push: new
 commits on the same branch update #862.
 
+## Round 2c (2026-12-16 07:00 UTC): continue with the shared namespace itself
+The previous session finished steps 1 and 2 of PR_BODY's "Status of this push" (the connect
+policy table, 114 checks; the trusted launch policy carried into `Enroll`/`Register`; ci.yml run
+49653792828 on `e9a050f2d` green) and ended. Continue from that head; do not redo them.
+0. **First merge main** (`git merge origin/main` from upstream gesher-runtime/gesher, a merge
+   commit; never rebase or force-push). #862 is CONFLICTING: `.github/workflows/ci.yml`
+   conflicts; `Zygote.java`, `services_natives.cc` and `protected_runtime_session.cc` merge
+   automatically. **Check the clean merges for silent collisions, not only the conflicts:** main
+   gained #854 (protected location, held-APK uninstall), #861 (system server exit code), #863,
+   #864 (camera broker rates), #870. If both sides added an enum value, an operation/message
+   number, a wire or protocol version, a CI step name or a switch case, renumber this branch's
+   additions after main's and grep every literal use (Java and C++). (The calendar insert
+   branch just hit exactly this: git merged `DesktopFiles.java` cleanly with two operations on
+   the same numbers.) Say in the merge commit message what you checked. Run the host tests
+   you can run here after the merge.
+1. Then the proposed split from PR_BODY, each its own test-then-change pair (RFC #713), CI after
+   each behavior change: (a) the broker `AbstractNames` registry (bind / connect / EACCES) over
+   the unprotected managed listener path and the unauthenticated class; (b) the protected
+   runtime through the local relay (`CreateLocalPair`, listener backlog, readiness);
+   (c) last-reference release through the capability collector, including SCM_RIGHTS,
+   fork/exec and process death; (d) removal of `abstract_unix.{h,cc}`, the TEMP/hash files and
+   the 8.3 fallback; (e) real-Windows CI coverage for the four cases in the review.
+2. If a step needs a decision the review and Round 2b do not settle, stop after writing the
+   question with options and AOSP basis in DESIGN.md, push the notes, and end.
+3. Keep PR_BODY's "Status" section current after every pushed step (what is done, what CI run
+   proved it, what is next), so a later session can resume from it.
+
 ## Round 2b (2026-12-15 20:30 UTC): the maintainer answered; now implement
 The previous session wrote `DESIGN.md` (`notes/abstract-unix-pr` `66ecb0b`) and stopped on three
 questions, which the owner posted on #862. palmoni5 answered at 20:14 (verbatim at the end of
