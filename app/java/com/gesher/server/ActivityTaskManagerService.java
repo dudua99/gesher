@@ -641,6 +641,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     private final Map<Object, DocumentSession> mDocumentPickers = new HashMap<>();
     private DocumentPicker.Backend mDocumentDialog = DocumentPicker.WINDOWS;
     private volatile PrintManagerService mPrint;
+    private WindowsShareWork mShareWork = WindowsShareWork.SHARES;
     private WindowsShare.Backend mWindowsShare = WindowsShare.WINDOWS; // server-local UI fixture only
     /** Stream access for Windows Share; null: the sender's providers through mAm. Fixture only. */
     private WindowsShare.Streams mShareStreams;
@@ -648,6 +649,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
     private java.io.File mShareRoot;
     private final Object mShareRootLock = new Object(); // never the ATM monitor: the sweep does disk I/O
     private boolean mShareRootSwept;
+    private boolean mShareRootBlocked;
     private final Map<Object, IntentChoice> mIntentChoosers = new HashMap<>();
     private IntentChooser.Dialog mIntentChooserDialog = IntentChooser.HOST; // server-local UI fixture only
     private int mNextTaskId = 1;
@@ -1630,28 +1632,34 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         WindowsShare.Backend backend = mWindowsShare;
         WindowsShare.Payload payload = WindowsShare.payload(option.intent);
         if (backend == null || payload == null || !choice.active()) return;
-        long identity = Binder.clearCallingIdentity();
-        WindowsShareFiles files = null;
         try {
-            requireDelegableStreams(choice, option.intent, payload.streams());
-            var creatorInfo = choice.creatorCode != null ? choice.creatorCode.applicationInfo(0)
-                    : mPm.getApplicationInfo(choice.creator, 0, 0);
-            if (creatorInfo == null) return;
-            String senderLabel = creatorInfo.nonLocalizedLabel != null
-                    ? creatorInfo.nonLocalizedLabel.toString() : choice.creator;
-            String title = WindowsShare.title(payload, choice.request.chooser, senderLabel);
-            files = payload.streams().isEmpty() ? null : copyShareStreams(choice, creatorInfo, payload);
-            WindowsShare.Session session = backend.show(title, payload.text(), payload.html(),
-                    files != null ? files.files : List.of(), shareOwnerPid(choice), choice::active);
-            releaseWhenShareEnds(session, files);
-            files = null;
-        } catch (SecurityException denied) {
-            SystemServer.log("windows share: stream not shareable by " + choice.creator + ": " + denied.getMessage());
+            mShareWork.execute(choice::active, (control, shown) -> {
+                long identity = Binder.clearCallingIdentity();
+                WindowsShareFiles files = null;
+                try {
+                    requireDelegableStreams(choice, option.intent, payload.streams());
+                    var creatorInfo = choice.creatorCode != null ? choice.creatorCode.applicationInfo(0)
+                            : mPm.getApplicationInfo(choice.creator, 0, 0);
+                    if (creatorInfo == null) return;
+                    String senderLabel = creatorInfo.nonLocalizedLabel != null
+                            ? creatorInfo.nonLocalizedLabel.toString() : choice.creator;
+                    String title = WindowsShare.title(payload, choice.request.chooser, senderLabel);
+                    files = payload.streams().isEmpty() ? null : copyShareStreams(choice, creatorInfo, payload, control);
+                    control.check();
+                    WindowsShare.Session session = backend.show(title, payload.text(), payload.html(),
+                            files != null ? files.files : List.of(), shareOwnerPid(choice), control::live);
+                    shown.getAsBoolean();
+                    session.awaitEnd();
+                } finally {
+                    if (files != null && !files.delete()) {
+                        control.retain();
+                        SystemServer.log("windows share: copies remain in " + files.directory);
+                    }
+                    Binder.restoreCallingIdentity(identity);
+                }
+            });
         } catch (java.io.IOException failure) {
             SystemServer.log("windows share: " + failure.getMessage());
-        } finally {
-            if (files != null) files.delete();
-            Binder.restoreCallingIdentity(identity);
         }
     }
 
@@ -1675,13 +1683,14 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
 
     /** Read-only copies of the streams for Windows targets, named as the provider names them. */
     private WindowsShareFiles copyShareStreams(IntentChoice choice,
-            android.content.pm.ApplicationInfo creatorInfo, WindowsShare.Payload payload)
+            android.content.pm.ApplicationInfo creatorInfo, WindowsShare.Payload payload, WindowsShareWork.Control control)
             throws java.io.IOException {
         WindowsShare.Streams streams = mShareStreams != null ? mShareStreams
-                : mAm.shareStreams(creatorInfo, choice.owner);
+                : mAm.shareStreams(creatorInfo, choice.owner, control);
         List<android.net.Uri> uris = payload.streams();
         List<WindowsShareFiles.Source> sources = new ArrayList<>(uris.size());
         for (android.net.Uri uri : uris) {
+            control.check();
             String type = streams.type(uri);
             // The share's own type names a single stream's content only when it is exact.
             if (type == null && uris.size() == 1 && payload.type() != null && !payload.type().contains("*")) {
@@ -1689,14 +1698,16 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             }
             String extension = type == null ? null
                     : android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
+            control.check();
             String name = streams.displayName(uri);
+            control.check();
             sources.add(new WindowsShareFiles.Source() {
-                @Override public java.io.InputStream open() throws java.io.IOException { return streams.open(uri); }
+                @Override public java.io.InputStream open() throws java.io.IOException { return control.watch(streams.open(uri)); }
                 @Override public String displayName() { return name; }
                 @Override public String extension() { return extension; }
             });
         }
-        return WindowsShareFiles.copy(shareRoot(), sources, choice::active, WindowsShareFiles.MAX_BYTES);
+        return WindowsShareFiles.copy(shareRoot(), sources, control::live, WindowsShareFiles.MAX_BYTES, control::retain);
     }
 
     /** The application window the Share UI belongs to: the covered activity's, else the caller's. */
@@ -1706,30 +1717,17 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         return choice.owner != null ? choice.owner.pid : 0;
     }
 
-    /** Windows may read the copies until it releases the share; only then are they removed. */
-    private static void releaseWhenShareEnds(WindowsShare.Session session, WindowsShareFiles files) {
-        Thread release = new Thread(() -> {
-            try {
-                session.awaitEnd();
-            } finally {
-                if (files != null && !files.delete()) {
-                    SystemServer.log("windows share: copies remain in " + files.directory);
-                }
-            }
-        }, "windows-share");
-        release.setDaemon(true);
-        release.start();
-    }
-
-    private java.io.File shareRoot() {
+    private java.io.File shareRoot() throws java.io.IOException {
         java.io.File root = mShareRoot != null ? mShareRoot
                 : new java.io.File(System.getProperty("java.io.tmpdir", "."), "gesher_share");
         synchronized (mShareRootLock) {
-            if (!mShareRootSwept) {
-                mShareRootSwept = true;
+            if (!mShareRootSwept || mShareRootBlocked) {
                 WindowsShareFiles.sweep(root, System.currentTimeMillis(), WindowsShareFiles.STALE_MS);
+                mShareRootBlocked = WindowsShareFiles.hasCopies(root);
+                mShareRootSwept = true;
             }
         }
+        if (mShareRootBlocked) throw new java.io.IOException("Previous Windows share copies await cleanup");
         return root;
     }
 

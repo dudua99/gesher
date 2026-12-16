@@ -17,7 +17,6 @@
 #include <condition_variable>
 #include <mutex>
 #include <new>
-#include <thread>
 #include <utility>
 
 #include "../windows/dialog_owner.h"
@@ -324,7 +323,7 @@ struct Session {
   int state = kPreparing;
   HRESULT error = S_OK;
   bool canceled = false;
-  std::thread thread;
+  HANDLE thread = nullptr;
 
   void Publish(int next, HRESULT failure) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -349,12 +348,16 @@ HRESULT Resolve(const Payload& payload, std::shared_ptr<const Content>* out) {
     HRESULT hr = winrt::GetActivationFactory(kStorageFile, IID_IStorageFileStatics,
                                              reinterpret_cast<void**>(&files));
     if (FAILED(hr)) return hr;
+    const ULONGLONG deadline = GetTickCount64() + kResolveMs;
     for (const std::wstring& path : payload.files) {
       String name(path);
       hr = name.hr();
       IInspectable* operation = nullptr;
       if (SUCCEEDED(hr)) hr = files->GetFileFromPathAsync(name.get(), &operation);
-      if (SUCCEEDED(hr)) hr = winrt::Wait(operation, kResolveMs);
+      if (SUCCEEDED(hr)) {
+        const ULONGLONG now = GetTickCount64();
+        hr = winrt::Wait(operation, now < deadline ? deadline - now : 0);
+      }
       IAsyncOperation<IInspectable*>* typed = nullptr;
       if (SUCCEEDED(hr)) {
         hr = operation->QueryInterface(IID_IAsyncOperation_StorageFile,
@@ -549,9 +552,15 @@ Session* Start(Payload payload, DWORD owner_pid) {
   if (session == nullptr) return nullptr;
   session->payload = std::move(payload);
   session->owner_pid = owner_pid;
-  // Natives build without exceptions, as sensors.cc and
-  // speech_recognition_win.cc do: a thread that cannot start ends the process.
-  session->thread = std::thread([session] { session->Run(); });
+  // std::thread terminates this exception-free process on resource exhaustion.
+  session->thread = CreateThread(nullptr, 0, [](void* value) -> DWORD {
+    static_cast<Session*>(value)->Run();
+    return 0;
+  }, session, 0, nullptr);
+  if (session->thread == nullptr) {
+    delete session;
+    return nullptr;
+  }
   return session;
 }
 
@@ -573,7 +582,8 @@ void Cancel(Session* session) {
 
 void Release(Session* session) {
   if (session == nullptr) return;
-  if (session->thread.joinable()) session->thread.join();
+  WaitForSingleObject(session->thread, INFINITE);
+  CloseHandle(session->thread);
   delete session;
 }
 

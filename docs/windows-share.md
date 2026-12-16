@@ -42,17 +42,41 @@ choice; `EXTRA_AUTO_LAUNCH_SINGLE_CHOICE=false` still shows the chooser.
 ## Streams and temporary files
 
 Windows targets read files, not Android URIs. After the grant check, the
-system server reads each stream through its provider (the same server-attributed
-resolver the chooser uses for MIME types, with file descriptors on stable
-connections) and copies it to
+system server reads each stream through its provider, preserving the creator's
+identity for server-hosted providers and requiring ownership or an explicit grant
+for remote app providers, and copies it to
 `%TEMP%\gesher_share\share-<random>\<n>\<display name>`:
 
 - the name is the provider's `OpenableColumns.DISPLAY_NAME`, without path segments, reserved characters, trailing dots or device names; without an extension it gets the MIME type's (`MimeTypeMap`); with no name it is `shared-N`;
 - all streams are copied or none: a failing stream, more than 2 GiB in total, or the chooser closing (caller death, task change) removes the partial copies and cancels the share;
 - the copies are removed when Windows releases the share (`DataPackage.ShareCompleted`, `ShareCanceled`, `Destroyed`), or 30 minutes after the Share UI opened at the latest; a crash leaves them to the next server's sweep of directories older than an hour.
 
-Copies outlive the chooser while Windows reads them; their lifetime is bounded
-by the events above, never by the Android app.
+Copies outlive the chooser while Windows reads them. Admission stays owned until
+Windows has released its session, the copies are removed and cancellation work
+has finished. There are at most two admitted shares, with at most 2 GiB copied per
+share (4 GiB across live shares), two provider/session workers and two cancellation
+workers. An additional share is refused as busy, without reading its provider or
+claiming a Windows target was selected.
+
+Preparation has a 30-second deadline covering metadata, provider acquisition,
+open, copy and native preparation. Caller death, chooser cancellation or the
+deadline returns an honest cancellation and releases the chooser. Query/open
+receive the provider's cancellation signal and copying registers stream close.
+These are best effort: a provider can ignore interruption, cancellation and close.
+Such a worker keeps its slot until it really exits; even if cancel/close itself
+stalls, no replacement workers or copied-byte budget are admitted for that slot.
+If cleanup fails, the slot remains reserved for that server process. A timeout
+racing the actual Windows UI opening still retains the session and its files
+through Windows completion; it does not invent an Android chosen component.
+
+Before the first file share, the existing sweep removes prior directories older
+than an hour. If any earlier copies remain (including a failed sweep), new file
+shares are refused, so those bytes cannot accumulate on top of a fresh budget.
+Later file-share attempts retry that sweep while blocked. Text-only shares do not
+create staging files. A process killed during a provider call can leave a partial
+copy; these restart rules apply to both direct single-choice and chooser-row
+entry points. Windows' own file-resolution wait uses one 30-second deadline for
+all files, and failure to create its STA thread refuses the share.
 
 ## Implementation
 
@@ -91,7 +115,9 @@ Not implemented here. Findings:
 
 ## Validation
 
-- `tools/test_windows_share.py`: `WindowsShareFiles` on real files: names, exact
+- `tools/test_windows_share.py`: production `WindowsShareWork` admission, deadlines,
+  stalled providers/cancel callbacks, real-copy cancellation, session ownership,
+  failed cleanup and restart leftovers; `WindowsShareFiles` on real files: names, exact
   bytes, all-or-nothing, byte/count bounds, abandonment, release, crash sweep.
 - `ChooserContractTest.windowsShare` (`tools/test_intent_chooser.py`, Windows
   track 95): production chooser, URI grants and lifecycle with the native

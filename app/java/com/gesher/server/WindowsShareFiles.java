@@ -56,6 +56,11 @@ final class WindowsShareFiles {
      */
     static WindowsShareFiles copy(File root, List<? extends Source> sources,
             BooleanSupplier active, long maxBytes) throws IOException {
+        return copy(root, sources, active, maxBytes, () -> { });
+    }
+
+    static WindowsShareFiles copy(File root, List<? extends Source> sources,
+            BooleanSupplier active, long maxBytes, Runnable cleanupFailure) throws IOException {
         if (sources.size() > MAX_FILES) throw new IOException("Too many shared streams: " + sources.size());
         if (!root.isDirectory() && !root.mkdirs() && !root.isDirectory()) {
             throw new IOException("No share directory " + root);
@@ -95,7 +100,7 @@ final class WindowsShareFiles {
             complete = true;
             return result;
         } finally {
-            if (!complete) result.delete();
+            if (!complete && !result.delete()) cleanupFailure.run();
         }
     }
 
@@ -106,6 +111,16 @@ final class WindowsShareFiles {
     /** Removes the directory and everything in it; true when nothing remains. */
     boolean delete() {
         return deleteTree(directory);
+    }
+
+    static boolean hasCopies(File root) throws IOException {
+        File[] entries = root.listFiles();
+        if (entries == null) {
+            if (root.exists()) throw new IOException("Cannot inspect Windows share directory");
+            return false;
+        }
+        for (File entry : entries) if (entry.getName().startsWith("share-")) return true;
+        return false;
     }
 
     /** Removes directories an earlier server left behind (crash, forced exit). */

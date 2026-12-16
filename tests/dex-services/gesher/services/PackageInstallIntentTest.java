@@ -294,6 +294,26 @@ public final class PackageInstallIntentTest {
                 .setComponent(INSTALL_START), APK, flags, 0) != null, "Explicit installer request not resolved");
     }
 
+    private interface ShareRead { void run(Object share, Method open) throws Exception; }
+
+    /** Keep provider-row tests inside real lifetime admission and cancellation control. */
+    private static void withShareReader(Object atm, Object am, PackageManagerService pm,
+            App requester, ShareRead action) throws Exception {
+        Class<?> workApi = Class.forName("com.gesher.server.WindowsShareWork$Work");
+        Class<?> controlType = Class.forName("com.gesher.server.WindowsShareWork$Control");
+        Object admission = field(atm.getClass(), "mShareWork").get(atm);
+        Object work = Proxy.newProxyInstance(workApi.getClassLoader(), new Class<?>[]{workApi}, (p, m, args) -> {
+            Object share = method(am.getClass(), "shareStreams", android.content.pm.ApplicationInfo.class,
+                    Class.forName(atm.getClass().getName() + "$ProcessRecord"), controlType).invoke(am,
+                            pm.get(requester.name).applicationInfo(0), null, args[0]);
+            action.run(share, method(share.getClass(), "open", Uri.class));
+            ((java.util.function.BooleanSupplier)args[1]).getAsBoolean();
+            return null;
+        });
+        method(admission.getClass(), "execute", java.util.function.BooleanSupplier.class, workApi)
+                .invoke(admission, (java.util.function.BooleanSupplier)() -> true, work);
+    }
+
     /**
      * The actual read paths (UriGrants.installRead, ActivityManagerService.openInstallContent):
      * the server-hosted Downloads provider is called with the requester's identity, so another
@@ -334,17 +354,15 @@ public final class PackageInstallIntentTest {
         method(grants.getClass(), "checkGrantUriPermission_ignoreNonSystem", int.class, String.class,
                 Uri.class, int.class, int.class).invoke(grants, requester.uid, null, foreign,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION, 0);
-        Object share = method(am.getClass(), "shareStreams", android.content.pm.ApplicationInfo.class,
-                Class.forName(atm.getClass().getName() + "$ProcessRecord")).invoke(am,
-                        pm.get(requester.name).applicationInfo(0), null);
-        Method shareOpen = method(share.getClass(), "open", Uri.class);
-        rejected(() -> shareOpen.invoke(share, foreign), FileNotFoundException.class);
-        require(method(share.getClass(), "displayName", Uri.class).invoke(share, foreign) == null,
-                "Windows Share exposed another app's download metadata");
-        try (java.io.InputStream input = (java.io.InputStream) shareOpen.invoke(share, own)) {
-            require(Arrays.equals(input.readAllBytes(), Files.readAllBytes(apk.toPath())),
-                    "Windows Share could not read the creator's own download unchanged");
-        }
+        withShareReader(atm, am, pm, requester, (share, shareOpen) -> {
+            rejected(() -> shareOpen.invoke(share, foreign), FileNotFoundException.class);
+            require(method(share.getClass(), "displayName", Uri.class).invoke(share, foreign) == null,
+                    "Windows Share exposed another app's download metadata");
+            try (java.io.InputStream input = (java.io.InputStream) shareOpen.invoke(share, own)) {
+                require(Arrays.equals(input.readAllBytes(), Files.readAllBytes(apk.toPath())),
+                        "Windows Share could not read the creator's own download unchanged");
+            }
+        });
 
         // Another app's private download: the provider sees the requester, filters the row
         // out, and nothing reaches consent (as system it would have read it: ACCESS_ALL).
@@ -373,11 +391,13 @@ public final class PackageInstallIntentTest {
         Uri foreignAll = Uri.parse("content://downloads/all_downloads/" + victimRow);
         providerGrant.invoke(grants, registration, requester.name, ownAll, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         providerGrant.invoke(grants, registration, victim.name, foreignAll, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        rejected(() -> shareOpen.invoke(share, foreignAll), SecurityException.class);
-        try (java.io.InputStream input = (java.io.InputStream) shareOpen.invoke(share, ownAll)) {
-            require(Arrays.equals(input.readAllBytes(), Files.readAllBytes(apk.toPath())),
-                    "Windows Share could not read the creator's explicitly granted download unchanged");
-        }
+        withShareReader(atm, am, pm, requester, (share, shareOpen) -> {
+            rejected(() -> shareOpen.invoke(share, foreignAll), SecurityException.class);
+            try (java.io.InputStream input = (java.io.InputStream) shareOpen.invoke(share, ownAll)) {
+                require(Arrays.equals(input.readAllBytes(), Files.readAllBytes(apk.toPath())),
+                        "Windows Share could not read the creator's explicitly granted download unchanged");
+            }
+        });
         rejected(() -> start(atm, requester, install(foreignAll, true), 40), SecurityException.class);
         prompts.clear();
         Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(ownAll, APK)

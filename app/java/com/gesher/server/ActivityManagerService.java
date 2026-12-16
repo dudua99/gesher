@@ -441,7 +441,7 @@ public final class ActivityManagerService extends IActivityManager.Default {
      * the creator. The chooser also checks the prepared intent's delegation flags.
      */
     WindowsShare.Streams shareStreams(ApplicationInfo creator,
-            ActivityTaskManagerService.ProcessRecord process) {
+            ActivityTaskManagerService.ProcessRecord process, WindowsShareWork.Control control) {
         ApkPackage caller = mPm.get(creator.packageName);
         if (caller == null || caller.uid() != creator.uid) throw new SecurityException("Unknown share creator");
         return new WindowsShare.Streams() {
@@ -451,8 +451,14 @@ public final class ActivityManagerService extends IActivityManager.Default {
                 return readContent(uri, caller, mode == UriGrants.INSTALL_READ_AS_CALLER, operation);
             }
             @Override public java.io.InputStream open(Uri uri) throws java.io.IOException {
-                android.content.res.AssetFileDescriptor asset = read(uri,
-                        (provider, source) -> provider.openAssetFile(source, uri, "r", null));
+                android.content.res.AssetFileDescriptor asset = read(uri, (provider, source) -> {
+                    android.os.ICancellationSignal signal = provider.createCancellationSignal();
+                    Runnable cancel = () -> { try { if (signal != null) signal.cancel(); }
+                        catch (android.os.RemoteException ignored) { } };
+                    control.onCancel(cancel);
+                    try { return provider.openAssetFile(source, uri, "r", signal); }
+                    finally { control.clear(cancel); }
+                });
                 if (asset == null) throw new java.io.FileNotFoundException("Provider returned no share content");
                 try { return asset.createInputStream(); }
                 catch (java.io.IOException | RuntimeException failure) { asset.close(); throw failure; }
@@ -460,10 +466,14 @@ public final class ActivityManagerService extends IActivityManager.Default {
             @Override public String displayName(Uri uri) {
                 try {
                     return read(uri, (provider, source) -> {
+                        android.os.ICancellationSignal signal = provider.createCancellationSignal();
+                        Runnable cancel = () -> { try { if (signal != null) signal.cancel(); }
+                            catch (android.os.RemoteException ignored) { } };
+                        control.onCancel(cancel);
                         try (android.database.Cursor cursor = provider.query(source, uri,
-                                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null)) {
+                                new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, signal)) {
                             return cursor != null && cursor.moveToFirst() && !cursor.isNull(0) ? cursor.getString(0) : null;
-                        }
+                        } finally { control.clear(cancel); }
                     });
                 } catch (java.io.IOException | RuntimeException unavailable) { return null; }
             }

@@ -986,6 +986,56 @@ public final class ChooserContractTest {
         check(single.ended.await(3, TimeUnit.SECONDS), "The single-choice share was never released");
         root.delete();
     }
+    /** Actual chooser call path: metadata and descriptor acquisition are bounded too. */
+    private static void windowsShareStalls() throws Exception {
+        for (String boundary : List.of("type", "displayName", "open", "read")) {
+            java.io.File root = java.nio.file.Files.createTempDirectory("gesher-share-stall-").toFile();
+            Harness h = new Harness(); Share share = new Share().install(h, root);
+            Object admission = make(type("WindowsShareWork"), new Class<?>[]{int.class, long.class}, 1, 200L);
+            set(h.tasks, "mShareWork", admission);
+            CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1), finished = new CountDownLatch(1);
+            Class<?> streamsApi = type("WindowsShare$Streams");
+            Runnable stall = () -> {
+                entered.countDown();
+                boolean interrupted = false;
+                for (;;) {
+                    try { release.await(); break; }
+                    catch (InterruptedException ignored) { interrupted = true; }
+                }
+                finished.countDown();
+                if (interrupted) Thread.currentThread().interrupt();
+            };
+            set(h.tasks, "mShareStreams", Proxy.newProxyInstance(streamsApi.getClassLoader(),
+                    new Class<?>[]{streamsApi}, (p, m, args) -> {
+                        if (m.getDeclaringClass() == Object.class) return Share.object(p, m, args);
+                        if (m.getName().equals(boundary)) stall.run();
+                        if (m.getName().equals("open")) return new java.io.InputStream() {
+                            @Override public int read() { if (boundary.equals("read")) stall.run(); return -1; }
+                        };
+                        return m.getName().equals("displayName") ? "note.txt" : "text/plain";
+                    }));
+            Uri uri = Uri.parse("content://" + OWNER + ".files/stalled");
+            Intent request = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Stalled");
+            try {
+                h.start(request); h.ui.displayed(); h.ui.choose(h.ui.labels.length - 1);
+                check(entered.await(3, TimeUnit.SECONDS), "Share did not reach provider " + boundary);
+                h.settled();
+                check(share.shown.isEmpty(), "Timed-out provider showed Windows UI: " + boundary);
+                check(h.owner.results.size() == 1 && h.owner.results.get(0).mResultCode == Activity.RESULT_CANCELED,
+                        "Provider timeout fabricated success or retained chooser: " + boundary);
+                // A second real chooser uses the same admission while the first provider
+                // still ignores cancellation; it must refuse without starting another read.
+                Harness next = new Harness(); Share refused = new Share().install(next, root);
+                set(next.tasks, "mShareWork", admission);
+                next.start(request); next.ui.displayed(); next.ui.choose(next.ui.labels.length - 1); next.settled();
+                check(refused.shown.isEmpty() && refused.opened.get() == 0,
+                        "Timed-out provider released its resource slot early: " + boundary);
+            } finally { release.countDown(); }
+            check(finished.await(3, TimeUnit.SECONDS) && emptied(root), "Provider timeout did not clean up: " + boundary);
+            root.delete();
+        }
+    }
     @SuppressWarnings("unchecked")
     private static void idleOwnership() throws Exception {
         for (String mode : List.of("cancel", "no-poll", "open-failure", "exception", "linkage", "process", "caller-code", "accept")) {
@@ -1123,7 +1173,7 @@ public final class ChooserContractTest {
         realBinder = binder; checks = 0;
         idleOwnership(); detachedOverlap(); explicitTaskSelection();
         validation(); parcelledSharePreparation(); selectionAndGrants(); cancellation(); initialsAndSingle(); sharedUid(); selectors(); providerTypes();
-        retirement(); flagsAndSuspension(); callback(); windowsShare();
+        retirement(); flagsAndSuspension(); callback(); windowsShare(); windowsShareStalls();
         return checks;
     }
     public static void main(String[] args) throws Exception {
