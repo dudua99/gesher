@@ -4,6 +4,12 @@ Read RULES.md first. This continues PR gesher-runtime/gesher#862 (branch `feat/p
 on the fork; the PR's head is the fork branch). Do NOT open a new PR and do not force-push: new
 commits on the same branch update #862.
 
+## Resume note (12:20 UTC)
+The 06:44 session merged main (`93359a1bb`), finished step (a) (`830f06931`..`df82c05df`, notes
+`d746ae6a1`, test-only proof `145357949`) and stopped at 08:36 on the usage limit, before step (b).
+Start from the branch head `acb511560` (palmoni5's two commits on top of yours), read PR_BODY's
+"Status" section and the 08:27 review, then continue with step (b). Do not redo (a).
+
 ## Update 08:30 UTC: palmoni5 reviewed step (a)
 Read the new review at the end of `tasks/issue-733-review.md`. Summary: step (a) is "partially
 compliant"; he pushed `2a625c0ad` and `acb511560` on top of `df82c05df` (keep them; fetch first).

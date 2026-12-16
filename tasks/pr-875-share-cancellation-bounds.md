@@ -1,5 +1,8 @@
 # PR #875 round 2: provider-operation cancellation and aggregate share bounds
 
+**SUPERSEDED (12:20 UTC): do not run.** palmoni5 implemented the cancellation and aggregate bounds
+himself in `8eabb2ffe` and reviewed it (08:50 UTC). The owner's session runs the CI.
+
 Read RULES.md first. This continues gesher-runtime/gesher#875 ("feat(chooser): offer Windows Share
 for SEND choosers"). Its head is the fork branch `feat/windows-share`. Do NOT open a new PR and do
 not force-push: new commits on that branch update #875. **palmoni5 (the maintainer) pushes to this
