@@ -359,6 +359,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX name registry test compilation failed' }
           & .\abstract-names-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX name registry checks failed' }
+      - name: Abstract AF_UNIX listener queue in the protected broker (#733)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\local_listener_test.cc /Fe:local-listener-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX listener queue test compilation failed' }
+          & .\local-listener-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX listener queue checks failed' }
       - name: Camera frame rates through the protected camera broker (#785)
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -941,6 +949,7 @@ jobs:
           python3 tools/test_named_recvfrom.py --sanitize
           python3 tools/test_android_connect_policy.py --sanitize
           python3 tools/test_abstract_names.py --sanitize
+          python3 tools/test_local_listener.py --sanitize
           python3 tools/test_unix_rights_delivery.py --sanitize
           python3 tools/test_socket_lifetime_graph.py --sanitize
           python3 tools/test_socket_shared_lifecycle.py --sanitize
