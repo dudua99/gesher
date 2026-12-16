@@ -8,6 +8,8 @@ commits on the same branch update #862.
 The previous session finished steps 1 and 2 of PR_BODY's "Status of this push" (the connect
 policy table, 114 checks; the trusted launch policy carried into `Enroll`/`Register`; ci.yml run
 49653792828 on `e9a050f2d` green) and ended. Continue from that head; do not redo them.
+**palmoni5 pushes to this branch too** (`cd39cdfb5`, `e9a050f2d` last night). Fetch before you
+start, before every push, and after a rejected push; build on his commits, never drop them.
 0. **First merge main** (`git merge origin/main` from upstream gesher-runtime/gesher, a merge
    commit; never rebase or force-push). #862 is CONFLICTING: `.github/workflows/ci.yml`
    conflicts; `Zygote.java`, `services_natives.cc` and `protected_runtime_session.cc` merge
