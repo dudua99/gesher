@@ -4,16 +4,21 @@
 // Gesher: manual probe of the production Windows Share natives
 // (tests/share/HUMAN_TEST.md). It opens a plain window, then the Windows
 // Share UI for that window with a title, text and one file, through the same
-// share::Start session the system server uses, and prints each state.
+// share::Start session the system server uses, and prints each state. With
+// --preview it shares the text and no file, with the image as the package's
+// thumbnail, which the target may read
+// (the Android text share with a preview image, docs/windows-share.md).
 //
 // cl /nologo /std:c++17 /EHsc /W4 /WX tests\share\share_probe.cc
 //    compat\devices\share_win.cc compat\devices\winrt.cc /Icompat\devices
 //    ole32.lib user32.lib uuid.lib
 // share_probe.exe [path-to-file]   (default: a new temporary text file)
+// share_probe.exe --preview path-to-image
 
 #include <windows.h>
 
 #include <stdio.h>
+#include <wchar.h>
 
 #include <string>
 
@@ -56,7 +61,12 @@ const char* Name(int state) {
 
 int wmain(int argc, wchar_t** argv) {
   std::wstring file;
-  if (argc > 1) {
+  std::wstring preview;
+  if (argc > 2 && wcscmp(argv[1], L"--preview") == 0) {
+    wchar_t full[MAX_PATH];
+    if (GetFullPathNameW(argv[2], MAX_PATH, full, nullptr) == 0) return 2;
+    preview = full;
+  } else if (argc > 1) {
     wchar_t full[MAX_PATH];
     if (GetFullPathNameW(argv[1], MAX_PATH, full, nullptr) == 0) return 2;
     file = full;
@@ -93,14 +103,19 @@ int wmain(int argc, wchar_t** argv) {
   payload.title = L"Gesher share probe";
   payload.has_text = true;
   payload.text = L"Text shared by the Gesher probe.";
-  payload.files.push_back(file);
+  if (preview.empty()) {
+    payload.files.push_back(file);
+  } else {
+    payload.preview = preview;
+  }
   share::Session* session = share::Start(payload, GetCurrentProcessId());
   if (session == nullptr) return 4;
   int state = share::kPreparing;
   HRESULT error = S_OK;
+  HRESULT preview_error = S_OK;
   printf("state: %s\n", Name(state));
   while (state == share::kPreparing || state == share::kShowing) {
-    int next = share::Await(session, state, 50, &error);
+    int next = share::Await(session, state, 50, &error, &preview_error);
     Pump(10);  // the application window stays responsive
     if (next != state) {
       state = next;
@@ -108,7 +123,11 @@ int wmain(int argc, wchar_t** argv) {
     }
   }
   share::Release(session);
-  printf("The session released the package; the file may now be removed: %ls\n", file.c_str());
+  if (!preview.empty()) {
+    printf("preview: 0x%08lx (0: given to Windows)\n", static_cast<unsigned long>(preview_error));
+  }
+  printf("The session released the package; the file may now be removed: %ls\n",
+         preview.empty() ? file.c_str() : preview.c_str());
   DestroyWindow(window);
   return state == share::kEnded ? 0 : 1;
 }
