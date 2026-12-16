@@ -46,6 +46,7 @@ def main() -> int:
         "@MANAGED_BIND@": function(source, "int ManagedSocketBind("),
         "@MANAGED_LISTEN@": function(source, "int ManagedSocketListen("),
         "@MANAGED_SHUTDOWN@": function(source, "int ManagedSocketShutdown("),
+        "@MANAGED_CONNECT@": function(source, "int ManagedSocketConnect(const std::shared_ptr<SocketTransferPin>& pin,"),
         "@OUTER_CLEANUP@": function(socket, "void ReleaseSocketControlCaller("),
         "@IS_ABSTRACT_NAME@": function(socket, "bool IsAbstractName("),
         "@MANAGES_UNIX_BIND@": function(socket, "bool ManagesUnixBind("),
