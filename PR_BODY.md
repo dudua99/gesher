@@ -361,10 +361,29 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   `test_socket_pending_lifetime` would also have failed). Fixed in 25d903b;
   the run was cancelled by the next dispatch.
 - **49743675065, this branch at 25d903b:** running; result to be added.
-- **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951: the tree
-  of 6f7166e, so the new tests without b46d262, plus 16f27f1's test): running;
-  expected to fail in `artifact-preflight (native)` (no `abstract_names.h`),
-  `windows-host-contracts` (C1083) and the `native-libs` abstract cases.
+- **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951 has the
+  tree of 6f7166e: the new tests without b46d262; e8276b4 adds 16f27f1's test):
+  fails where intended. `artifact-preflight (native)`:
+  `tests/native/abstract_names_test.cc:19:10: fatal error: ../../compat/binder/abstract_names.h: No such file or directory`,
+  `FAIL  abstract names: build failed`. `windows-host-contracts` (both images):
+  `tests\native\abstract_names_test.cc(19): fatal error C1083: Cannot open include file: '../../compat/binder/abstract_names.h'`.
+  `test-native` (windows-2022), the only failing check of the shard, on real
+  Windows with a real binderd and real child processes:
+
+  ```
+    abstract: a child holds the transferred listener                         ok
+    abstract: after this process closes it, the name is still bound (the child holds it) FAIL
+    abstract: and still accepts connections                                  FAIL
+  ABSTRACT_LAST_REFERENCE bind_attempts=1
+  unix rights processes: 750 checks, 2 failures
+  ```
+
+  The other abstract cases already pass on the per-application design there,
+  because every process of that test shares one identity (no launch policy, no
+  `GESHER_APP_PACKAGE`). The run's `package` job also failed, in
+  `PortableRuntimeChecks.ps1:433` "Wrong password was not refused by actual
+  authority authentication" (the exit code was the expected 86; the prompt count
+  differed), which does not touch sockets; see the feat run below for comparison.
 
 ## Not verified
 
