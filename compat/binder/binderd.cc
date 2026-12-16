@@ -113,8 +113,6 @@ gesher::loopback_relay::LocalRightsHooks LocalRightsForCaller(DWORD pid, const s
 #endif
 namespace launch = gesher::binder_launch;
 namespace peer = gesher::binder_peer;
-namespace abstract_names = gesher::abstract_names;
-namespace android_connect = gesher::android_connect;
 namespace socket_shared = gesher::socket_shared;
 
 bool g_trace = false;
@@ -3745,7 +3743,35 @@ std::map<socket_shared::Identity, ManagedConnect> g_socket_connects;
 // The environment's one abstract AF_UNIX namespace (#733), keyed by the bound
 // socket's identity, which is also its g_socket_listeners key. Guarded by
 // g_rights_lock, like the listeners.
+namespace abstract_names = gesher::abstract_names;
+namespace android_connect = gesher::android_connect;
 abstract_names::Registry<socket_shared::Identity> g_abstract_names;
+
+bool IsAbstractUnixName(const std::vector<uint8_t>& name) { return !name.empty() && name[0] == 0; }
+bool IsAbstractUnixName(const std::string& name) { return !name.empty() && name[0] == '\0'; }
+
+// Who the caller is for the abstract namespace: its authenticated broker role,
+// UID and trusted launch policy (peer_registry.h), never what the guest says.
+// No authenticated identity is the unauthenticated class (DESIGN.md section 6).
+android_connect::SecurityContext AbstractNameCaller(HANDLE pipe) {
+  const auto caller = AuthenticateBroker(pipe);
+  if (!caller) return abstract_names::ContextOf(abstract_names::Caller::kUnknown, 0, std::nullopt);
+  const auto kind = [&] {
+    switch (caller->role) {
+      case peer::Role::kApplication:
+      case peer::Role::kUnisolatedApplication: return abstract_names::Caller::kApplication;
+      case peer::Role::kSystemServer: return abstract_names::Caller::kSystemServer;
+      case peer::Role::kServiceManager: return abstract_names::Caller::kServiceManager;
+      case peer::Role::kLauncher:
+      case peer::Role::kOperator: return abstract_names::Caller::kShell;
+    }
+    return abstract_names::Caller::kUnknown;
+  }();
+  return abstract_names::ContextOf(kind, caller->uid, caller->launch_policy);
+}
+
+// The capability collector, defined with the socket lifetime code below.
+void ReapSocketLifetimes();
 
 class CallerImpersonation {
  public:
@@ -3830,41 +3856,15 @@ bool PublishableUnixName(const std::vector<uint8_t>& name) {
   return name.size() >= 2 && name.back() == 0 && !memchr(name.data(), 0, name.size() - 1);
 }
 
-bool IsAbstractUnixName(const std::vector<uint8_t>& name) { return !name.empty() && name[0] == 0; }
-bool IsAbstractUnixName(const std::string& name) { return !name.empty() && name[0] == '\0'; }
-
-// Who the caller is for the abstract namespace: its authenticated broker role,
-// UID and trusted launch policy (peer_registry.h), never what the guest says.
-// No authenticated identity is the unauthenticated class (DESIGN.md section 6).
-android_connect::SecurityContext AbstractNameCaller(HANDLE pipe) {
-  const auto caller = AuthenticateBroker(pipe);
-  if (!caller) return abstract_names::ContextOf(abstract_names::Caller::kUnknown, 0, std::nullopt);
-  const auto kind = [&] {
-    switch (caller->role) {
-      case peer::Role::kApplication:
-      case peer::Role::kUnisolatedApplication: return abstract_names::Caller::kApplication;
-      case peer::Role::kSystemServer: return abstract_names::Caller::kSystemServer;
-      case peer::Role::kServiceManager: return abstract_names::Caller::kServiceManager;
-      case peer::Role::kLauncher:
-      case peer::Role::kOperator: return abstract_names::Caller::kShell;
-    }
-    return abstract_names::Caller::kUnknown;
-  }();
-  return abstract_names::ContextOf(kind, caller->uid, caller->launch_policy);
-}
-
-std::string NewManagedName();
-void ReapSocketLifetimes();
-
+// `actual` is the native name to bind: for a pathname, the caller's mapping of
+// it; for an abstract name, the private hidden name the request dispatcher
+// chose (NewManagedName), never one from the guest.
 int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t section, uint64_t gate,
                     const std::string& actual, const std::vector<uint8_t>& public_name) {
-  // A pathname arrives mapped to its Windows name (`actual`). An abstract name
-  // has none: the broker holds it in the environment's one namespace.
   const bool abstract = IsAbstractUnixName(public_name);
-  const bool native_path = !actual.empty() && actual.size() < sizeof(BrokerUnixAddress::path) &&
-      actual.find('\0') == std::string::npos && AbsoluteUnixName(actual);
-  if (abstract ? !actual.empty() : !native_path) return -EINVAL;
-  if (!PublishableUnixName(public_name)) return -EINVAL;
+  if (actual.empty() || actual.size() >= sizeof(BrokerUnixAddress::path) ||
+      actual.find('\0') != std::string::npos || !AbsoluteUnixName(actual) ||
+      !PublishableUnixName(public_name)) return -EINVAL;
   ImportedSocket imported;
   if (!ImportSocket(process, native, section, gate, &imported)) return -EPERM;
   if (imported.view->Data()->native_family != 1 || imported.view->Data()->native_type != 1)
@@ -3890,10 +3890,7 @@ int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t secti
   std::lock_guard<std::mutex> lock(g_rights_lock);
   if (g_socket_listeners.count(imported.view->Id()) || g_endpoint_connections.count(imported.view->Id()))
     return -EINVAL;
-  std::string native_name = actual;
   if (abstract) {
-    native_name = NewManagedName();
-    if (native_name.empty()) return -EOPNOTSUPP;
     const std::string name(public_name.begin() + 1, public_name.end());
     const int32_t reserved = g_abstract_names.Bind(name, imported.view->Id(), owner);
     if (reserved != 0) return reserved;
@@ -3902,12 +3899,12 @@ int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t secti
   // Requiring getsockname here would reject every fresh Winsock endpoint.
   auto bound = std::make_shared<ManagedListener>();
   bound->observer = imported.observer;
-  bound->name = native_name;
+  bound->name = actual;
   BrokerUnixAddress address{};
   address.family = 1;
-  memcpy(address.path, native_name.c_str(), native_name.size() + 1);
+  memcpy(address.path, actual.c_str(), actual.size() + 1);
   if (Winsock().bind(reinterpret_cast<uintptr_t>(imported.handles.native), &address,
-                     static_cast<int>(2 + native_name.size() + 1)) != 0) {
+                     static_cast<int>(2 + actual.size() + 1)) != 0) {
     const int32_t error = SocketError(Winsock().error());
     g_abstract_names.Release(imported.view->Id());
     return error;
@@ -3917,7 +3914,7 @@ int32_t ManagedBind(HANDLE pipe, HANDLE process, uint64_t native, uint64_t secti
   // later holder calls listen, including a holder in another process/cwd.
   bound->native = imported.handles.native;
   imported.handles.native = nullptr;
-  bound->file = OpenUnixIdentity(native_name);
+  bound->file = OpenUnixIdentity(actual);
   if (bound->file != INVALID_HANDLE_VALUE) bound->file_key = FileIdentity(bound->file);
   g_socket_listeners.emplace(imported.view->Id(), bound);
   PublishUnixName(imported.view, false, public_name.data(), public_name.size());
@@ -5442,7 +5439,15 @@ void ServeRights(HANDLE pipe, In in, const ProtectedIdentity& protected_peer = {
           public_length == 0 || public_length > sizeof(BrokerUnixAddress::path)) break;
       std::vector<uint8_t> public_name(public_length);
       if (!req.Read(public_name.data(), public_name.size()) || req.p != req.end) break;
-      reply.Put<int32_t>(ManagedBind(pipe, client, socket, section, gate, actual, public_name));
+      // A pathname comes mapped by the caller. An abstract name comes with no
+      // native path, and the broker chooses its transport's private name.
+      if (IsAbstractUnixName(public_name) != actual.empty()) {
+        reply.Put<int32_t>(-EINVAL);
+      } else {
+        if (actual.empty()) actual = NewManagedName();
+        reply.Put<int32_t>(actual.empty() ? -EOPNOTSUPP
+                                          : ManagedBind(pipe, client, socket, section, gate, actual, public_name));
+      }
     } else if (op == wire::kSocketListen) {
       uint64_t socket, section, gate;
       int32_t backlog;
