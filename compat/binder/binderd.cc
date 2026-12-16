@@ -3479,16 +3479,18 @@ bool LastHandle(HANDLE copy) {
          information.handle_count == 1;
 }
 
-// The caller's `handle` of an end of a named connection: which end (0 the
-// client's, 1 the server's), the connection's hidden name and the server's
-// name. With `revents`, also what WSAPoll reports for the end (POLLERR once
-// its peer closed with bytes unread, which Windows reports as a reset).
-// 0, or -EPERM (not a socket of the caller's), -EOPNOTSUPP (not an end of a
-// connection whose client bound a hidden name, or no Winsock). With
-// `orphaned`, also whether the broker's copy was the end's last handle: its
-// holders closed it while a sweep asked about it, and none retired it (each
-// saw the broker's copy open), so the sweep does.
-int32_t ReadNamedEnd(HANDLE process, uint64_t handle, int* side, std::string* hidden,
+// The caller's `handle` of an end of the named connection whose client bound
+// the hidden name `client_hidden`: which end (0 the client's, the one whose own
+// name that is; 1 the server's, whose peer it is) and the server's name. The
+// end is told by the connection's own client name, not by which name looks
+// hidden: an abstract name's listener (#733) is bound to a hidden name of the
+// broker's too. With `revents`, also what WSAPoll reports for the end (POLLERR
+// once its peer closed with bytes unread, which Windows reports as a reset).
+// 0, or -EPERM (not a socket of the caller's), -EOPNOTSUPP (not an end of that
+// connection, or no Winsock). With `orphaned`, also whether the broker's copy
+// was the end's last handle: its holders closed it while a sweep asked about
+// it, and none retired it (each saw the broker's copy open), so the sweep does.
+int32_t ReadNamedEnd(HANDLE process, uint64_t handle, const std::string& client_hidden, int* side,
                      std::string* server, int16_t* revents = nullptr, bool* orphaned = nullptr) {
   const BrokerWinsock& api = Winsock();
   if (api.sockname == nullptr || g_hidden_prefix.empty()) return -EOPNOTSUPP;
@@ -3527,10 +3529,10 @@ int32_t ReadNamedEnd(HANDLE process, uint64_t handle, int* side, std::string* hi
   if (!named) return -EOPNOTSUPP;
   self.path[sizeof(self.path) - 1] = other.path[sizeof(other.path) - 1] = '\0';
   const std::string mine(self.path), theirs(other.path);
-  const bool client = IsHiddenName(mine), accepted = IsHiddenName(theirs);
+  if (!IsHiddenName(client_hidden)) return -EOPNOTSUPP;
+  const bool client = mine == client_hidden, accepted = theirs == client_hidden;
   if (client == accepted) return -EOPNOTSUPP;
   *side = client ? 0 : 1;
-  *hidden = client ? mine : theirs;
   *server = client ? theirs : mine;
   return 0;
 }
@@ -3549,9 +3551,16 @@ void NoteHolder(NamedConnection* connection, int side, uint64_t sender, uint64_t
 // connection is known any more. With `revents`, WSAPoll's report for the end.
 int32_t CheckNamedEnd(HANDLE client, uint64_t sender, uint64_t handle, uint32_t local, uint32_t peer,
                       int16_t* revents = nullptr) {
+  std::string hidden;
+  {
+    std::lock_guard<std::mutex> lock(g_rights_lock);
+    auto it = g_named_slots.find(local);
+    if (it == g_named_slots.end()) return -EPIPE;
+    hidden = it->second->hidden;
+  }
   int side;
-  std::string hidden, server;
-  if (const int32_t status = ReadNamedEnd(client, handle, &side, &hidden, &server, revents); status != 0) {
+  std::string server;
+  if (const int32_t status = ReadNamedEnd(client, handle, hidden, &side, &server, revents); status != 0) {
     return status == -EOPNOTSUPP ? -EPERM : status;
   }
   std::lock_guard<std::mutex> lock(g_rights_lock);
@@ -4776,11 +4785,11 @@ void SweepDeadQueues(SweepCause cause) {
   for (NamedProbe& probe : probes) {
     for (const auto& [process, handle] : probe.holders) {
       int side;
-      std::string hidden, server;
+      std::string server;
       int16_t revents = 0;
       bool orphaned = false;
-      if (ReadNamedEnd(process, handle, &side, &hidden, &server, &revents, &orphaned) == 0 &&
-          side == probe.side && hidden == probe.hidden && server == probe.server) {
+      if (ReadNamedEnd(process, handle, probe.hidden, &side, &server, &revents, &orphaned) == 0 &&
+          side == probe.side && server == probe.server) {
         probe.dead = (revents & kPollErr) != 0;
         probe.orphaned = orphaned;
         break;  // the first holder that still has the end answers
