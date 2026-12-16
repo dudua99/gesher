@@ -4,6 +4,7 @@
 #include "launch_channel.h"
 #include "protected_bootstrap.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -28,12 +29,20 @@ inline DWORD DesktopFilesystem(ProtectedBootstrap &authority,
   struct Connection {
     binder_peer::OwnedHandle data, policy, helper;
   };
-  static std::mutex cache_lock;
-  static std::unique_ptr<Connection> cached;
+  // A location fix can wait for a sensor. Keep both file operations and
+  // fresh permission checks independent of that wait.
+  static std::timed_mutex cache_locks[3];
+  static std::unique_ptr<Connection> caches[3];
+  const size_t slot = operation == fs::kLocationFix ? 2 : operation == fs::kLocationStatus ? 1 : 0;
+  auto &cache_lock = cache_locks[slot];
+  auto &cached = caches[slot];
   const bool interactive = operation == fs::kPick || operation == fs::kFrame;
   std::unique_lock serialized(cache_lock, std::defer_lock);
   std::unique_ptr<Connection> transient;
-  if (!interactive)
+  if (slot) {
+    if (!serialized.try_lock_for(std::chrono::milliseconds(500)))
+      return ERROR_BUSY;
+  } else if (!interactive)
     serialized.lock();
   auto &connection = interactive ? transient : cached;
   if (connection &&
@@ -114,6 +123,7 @@ inline DWORD DesktopFilesystem(ProtectedBootstrap &authority,
       worker.join();
     }
   } join{finished, callbacks};
+  const auto location_deadline = GetTickCount64() + (slot == 2 ? 35000 : 5000);
   const auto transfer = [&](void *bytes, DWORD size, bool writing) {
     if (interactive && !writing) {
       auto *cursor = static_cast<BYTE *>(bytes);
@@ -133,7 +143,7 @@ inline DWORD DesktopFilesystem(ProtectedBootstrap &authority,
       }
       return true;
     }
-    const auto deadline = GetTickCount64() + 300000;
+    const auto deadline = slot ? location_deadline : GetTickCount64() + 300000;
     return binder_launch::Transfer(data.get(), bytes, size, writing, deadline);
   };
   fs::Request request;

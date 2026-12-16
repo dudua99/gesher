@@ -82,12 +82,23 @@ public final class DesktopFiles {
             String extension, boolean multiple, boolean localOnly, int ownerPid, BooleanSupplier active) throws IOException {
         return nativePick(mode, title, suggested, initial, filter, extension, multiple, localOnly, ownerPid, active);
     }
+    // desktop_filesystem_wire.h. Separate status and position channels:
+    // asking whether location is enabled must never request coordinates.
+    static String[] locationStatus() throws IOException {
+        return nativeQuery(13, new String[0], 0);
+    }
+    static String[] locationFix(boolean high, long maxAgeMs, long timeoutMs) throws IOException {
+        return nativeQuery(14, new String[]{Long.toString(Math.min(maxAgeMs, 86_400_000L)),
+                Long.toString(timeoutMs)}, high ? 1 : 0);
+    }
     static boolean openUrl(String url) throws IOException {
         if (url == null || url.length() > 32768 || url.indexOf('\0') >= 0 || url.indexOf('\r') >= 0 || url.indexOf('\n') >= 0)
             return false;
         int colon = url.indexOf(':');
-        if (colon <= 0 || !java.util.Set.of("http", "https", "mailto", "tel", "sms", "geo")
-                .contains(url.substring(0, colon).toLowerCase(java.util.Locale.ROOT))) return false;
+        if (colon <= 0) return false;
+        if (!"ms-settings:privacy-location".equals(url)
+                && !java.util.Set.of("http", "https", "mailto", "tel", "sms", "geo")
+                        .contains(url.substring(0, colon).toLowerCase(java.util.Locale.ROOT))) return false;
         return answer(nativeQuery(10, new String[]{url}, 0));
     }
     static boolean hasUrlHandler(String scheme) throws IOException {
@@ -97,7 +108,7 @@ public final class DesktopFiles {
     /** A default app for a file extension (".ics"); desktop_filesystem_wire.h kFileTypeHandler. */
     static boolean hasFileTypeHandler(String extension) throws IOException {
         if (extension == null || !extension.matches("\\.[A-Za-z0-9]{1,16}")) return false;
-        return answer(nativeQuery(13, new String[]{extension}, 0));
+        return answer(nativeQuery(15, new String[]{extension}, 0));
     }
     /**
      * One message of the desktop bridge carries at most 64 KiB of arguments
@@ -108,7 +119,7 @@ public final class DesktopFiles {
     static boolean openCalendarEvent(String ics) throws IOException {
         if (ics == null || ics.isEmpty() || ics.length() > MAX_CALENDAR_EVENT_CHARS || ics.indexOf('\0') >= 0)
             return false;
-        return answer(nativeQuery(14, new String[]{ics}, 0));
+        return answer(nativeQuery(16, new String[]{ics}, 0));
     }
     private static boolean answer(String[] values) throws IOException {
         if (values == null || values.length != 1 || !("0".equals(values[0]) || "1".equals(values[0])))

@@ -18,6 +18,8 @@ enum Operation : uint32_t {
   kOpenUrl,
   kUrlHandler,
   kPcRooted,
+  kLocationStatus,
+  kLocationFix,
   kFileTypeHandler,   // the user's default app for a file extension (".ics")
   kOpenCalendarEvent  // an iCalendar object opened with that app (calendar_event_win.h)
 };
