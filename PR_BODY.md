@@ -83,44 +83,73 @@ is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
 
 ## Status of this push
 
-**Not ready for approval.** This push is the first part of the redesign the
-review asked for (RFC #713 order: tests, then structure, then behavior):
+**Not ready for approval.** The redesign the review asked for is in progress
+(RFC #713 order: tests, then structure, then behavior). Main is merged in
+(93359a1, `ci.yml` conflict resolved; the merge commit lists the collision checks).
 
 1. done: the connect decision as a pure policy, with a table test of every row;
 2. done: the trusted launch policy (app class and seinfo target SDK) carried from
    the package manager into `peer::Registry::Enroll` and `ProtectedPeers::Register`,
-   with no behavior change;
-3. **not yet:** the shared namespace itself (broker registry, relay transport,
-   last-reference release) and the removal of the per-application files. The
-   round-1 per-application mechanism is still in the branch and is still the
-   merge blocker the review names.
-
-Proposed split for the rest, each its own test-then-change pair on this branch:
-(a) the broker `AbstractNames` registry with bind/connect/EACCES over the existing
-unprotected managed listener path and the unauthenticated class; (b) the protected
-runtime through the local relay (`CreateLocalPair`, listener backlog, readiness);
-(c) last-reference release through the capability collector, including SCM_RIGHTS,
-fork/exec and process death; (d) removal of `abstract_unix.{h,cc}`, the TEMP/hash
-files and the 8.3 fallback; (e) real-Windows CI coverage for the four cases in the
-review.
+   with no behavior change (CI 49653792828 at e9a050f, green);
+3. (a) done for the **unprotected runtime's managed stream sockets**: the broker
+   `AbstractNames` registry (`compat/binder/abstract_names.h` in binderd): global
+   bind collisions, ECONNREFUSED, the connect policy's EACCES, the unauthenticated
+   class, release through the capability collector. Tests fdfa67a, 830f069,
+   6f7166e; implementation b46d262; real-Windows cases 16f27f1. CI: see "CI".
+4. **not yet:** (b) the protected runtime through the local relay
+   (`CreateLocalPair`, listener backlog, readiness); (c) the lifetime cases the
+   relay adds (SCM_RIGHTS, fork/exec, process death there); (d) removal of
+   `abstract_unix.{h,cc}`, the TEMP/hash files and the 8.3 fallback, which the
+   protected runtime and broker-less processes still use; (e) real-Windows CI for
+   two protected apps. The per-application mechanism is still the merge blocker
+   the review names for the protected runtime.
 
 ## Before and after, as the application sees it
 
-After the whole redesign (target; not in this push):
+| Operation | Round 1 (per app) | Unprotected runtime now (b46d262) | Protected runtime after (b)-(d) |
+| --- | --- | --- | --- |
+| app B binds a name app A holds | binds its own copy | `EADDRINUSE` | `EADDRINUSE` |
+| app B (target 34) connects to app A's name | `ECONNREFUSED` (empty namespace) | `EACCES` (MLS) | `EACCES` |
+| two apps both targeting 26-27, or both < 26, connect | `ECONNREFUSED` | allowed | allowed |
+| a 26-27 app connects to a < 26 app | `ECONNREFUSED` | `EACCES` (domains differ) | `EACCES` |
+| `system_server` and an app, either direction | `ECONNREFUSED` | `EACCES` (no TE allow) | `EACCES` |
+| a listener passed by fork/exec/SCM_RIGHTS | loses its name when the binder closes it | keeps it until the last reference | same |
+| same app, any process | allowed | allowed | allowed |
 
-| Operation | Round 1 (per app, in the branch now) | After the redesign |
-| --- | --- | --- |
-| app B binds a name app A holds | binds its own copy | `EADDRINUSE`, as on Android |
-| app B (target 34) connects to app A's name | `ECONNREFUSED` (empty namespace) | `EACCES` (MLS) |
-| two apps both targeting 26-27, or both < 26, connect | `ECONNREFUSED` | allowed (same domain and level) |
-| a 26-27 app connects to a < 26 app | `ECONNREFUSED` | `EACCES` (domains differ) |
-| `system_server` and an app, either direction | `ECONNREFUSED` | `EACCES` (no TE allow) |
-| a listener passed by fork/exec/SCM_RIGHTS | loses its name when the binder closes it | keeps it until the last reference |
-| same app, any process | allowed | allowed |
-
-This push: no application-visible change. The launch wires carry one more word.
+Today the protected runtime (the default install) still has the round-1 column.
 
 ## Changes in this push
+
+### The shared namespace, unprotected runtime (b46d262)
+
+- `compat/binder/abstract_names.h` (new, portable): `Registry<Endpoint>`
+  (`Bind`: EINVAL for a second name or more than 107 bytes, EADDRINUSE for a
+  taken name whoever asks; `Listen`; `Resolve`: ECONNREFUSED for no name or no
+  listener; `Release`), `Authorize` (EACCES for any denial) and
+  `ContextOf(Caller, uid, launch policy)`.
+- `binderd.cc`: `kSocketBind` with no native path and an abstract public name:
+  the caller's context from `AuthenticateBroker` (role, UID, launch policy), a
+  reap of dead sockets, `Bind`, then a native bind to a private hidden name of
+  the broker's own (`NewManagedName`), without impersonating the caller.
+  `kSocketListen` marks the name. `kSocketConnect` carries the abstract name
+  whole (up to 108 bytes); `ResolveAbstractTarget` resolves and authorizes it,
+  then the managed connect reaches the listener's hidden name without
+  impersonation and never falls back to a native connect. The capability
+  collector frees the name with the listener record and deletes the hidden file.
+- Guest: `bind()` sends an abstract name on a managed stream socket to the
+  broker (`ManagesUnixBind` now accepts it), `connect()` leaves it unmapped,
+  `ManagedSocketBind` / `ManagedSocketConnect` carry it whole.
+- `docs/network.md`: the shared namespace, and that the protected runtime and
+  broker-less processes still keep per-application names.
+- Tests: `tests/native/abstract_names_test.cc` + `tools/test_abstract_names.py`
+  (Linux `native` preflight; MSVC `/W4 /WX` step in `windows-host-contracts`);
+  the socket control fixture (`tools/test_socket_control_busy.py`) for the
+  guest wire; `unix_rights_process_test` (Windows `native-libs` track, real
+  binderd, real child processes) for collisions, ECONNREFUSED, a connection
+  with its names, and release at the last reference across a transferred
+  listener and a killed holder.
+
+### The launch policy (earlier in this PR)
 
 - `compat/binder/android_connect_policy.h` (new, portable): `LaunchPolicy`
   (packed for the wires), `ForApplication(uid, policy)`, `ForSystemRole`,
@@ -170,10 +199,72 @@ admission) and e9a050f (omitted policy and wrong runtime launch fields rejected)
   them, but no launch sends them.
 - System roles: `kSystemServer` → `system_server`, `kServiceManager` /
   `kContextManager` → `servicemanager`, `kLauncher` / `kOperator` (UID 2000) → `shell`.
+- **The unprotected runtime's transport for an abstract name** is a Winsock
+  AF_UNIX socket bound by the broker to a private hidden name of its own, in its
+  own security context; the broker connects an authorized client to it without
+  impersonating the client. Applications never receive or send a native path
+  for an abstract name, and the hidden file is deleted with the name.
+- **Check order:** a denied caller gets EACCES before the listener's backlog is
+  looked at. Linux checks a full backlog first (`unix_stream_connect`: EAGAIN or
+  a wait at lines 1735-1738, `security_unix_stream_connect` at 1768), so there a
+  denied caller may see EAGAIN, or wait, before its EACCES.
 
 ## Validation
 
-Host, Linux, this branch at e9a050f (real output):
+### The shared namespace, unprotected runtime (at 16f27f1, real output)
+
+```
+$ python3 tools/test_abstract_names.py --sanitize
+abstract names: 53 checks, 0 failures
+
+$ python3 tools/test_socket_control_busy.py --sanitize | tail -1
+socket bind/listen/shutdown admission: 495 checks, 0 failures
+```
+
+Unchanged and passing at 16f27f1: `test_android_connect_policy.py` (114),
+`test_named_recvfrom.py` (74), `test_socket_control_contract.py`,
+`test_named_stream_slots.py` (33), `test_named_stream_io.py` (20),
+`test_socket_shared_lifecycle.py` (93), `test_socket_io_broker.py` (1202),
+`test_socket_lifetime_graph.py` (24), `test_unix_rights_delivery.py` (438),
+`test_socket_partial_acquisition.py` (479), all with `--sanitize`; the
+`tools/ci` unit tests (328).
+
+Failing before (at 6f7166e, the three test commits without b46d262):
+
+```
+$ python3 tools/test_abstract_names.py --sanitize
+tests/native/abstract_names_test.cc:19:10: fatal error: ../../compat/binder/abstract_names.h: No such file or directory
+FAIL  abstract names: build failed
+
+$ python3 tools/test_socket_control_busy.py --sanitize
+FAIL socket control: abstract bind: a managed stream socket binds through the broker
+FAIL socket control: abstract bind: no per-application name file is reserved
+FAIL socket control: abstract bind: one broker request
+FAIL socket control: abstract bind: kSocketBind with no native path and the whole public name
+FAIL socket control: abstract bind: the broker's EADDRINUSE reaches the application
+FAIL socket control: abstract connect: the broker's EACCES is the answer, with no native fallback
+FAIL socket control: abstract connect: kSocketConnect carries the whole abstract name
+FAIL socket control: abstract connect: a 107-byte name goes whole (108 bytes with its NUL)
+FAIL socket control: abstract connect: the empty abstract name is the NUL alone
+socket bind/listen/shutdown admission: 495 checks, 9 failures
+```
+
+Sensitivity of the registry test (each mutation of `abstract_names.h` separately):
+
+| Mutation | Failures |
+| --- | --- |
+| `Authorize` allows everything | 7 |
+| a bound name that does not listen resolves | 1 |
+| `Release` keeps the name | 4 |
+| a socket may bind a second name | 2 |
+| an app without a launch policy is guessed as target 34 | 1 |
+
+Compilation with llvm-mingw 20261006 (`-std=c++20 -Wall -Wextra -Werror`, the
+project's definitions, bionic uapi headers, syntax only): `binderd.cc`,
+`socket.cc`, `unix_rights.cc`, `unix_rights_process_test.cc`. The new
+`unix_rights_process_test` cases were not run here (Windows only; CI).
+
+### The launch policy (at e9a050f, real output)
 
 ```
 $ python3 tools/test_android_connect_policy.py --sanitize
@@ -253,7 +344,14 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   and "Protected Binder bootstrap and data-pipe identity" (the registration frame
   with a policy is rejected); `build`
   `peer_launch_policy_test.cc:20:28: error: expected namespace name`.
-- **49653792828, this branch at e9a050f:** final run, result below.
+- **49653792828, this branch at e9a050f:** green (the launch-policy commits and
+  palmoni5's fixes).
+- **49739818441, this branch at 16f27f1** (main merged, the shared namespace for
+  the unprotected runtime, the real-Windows cases): running; result to be added.
+- **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951: the tree
+  of 6f7166e, so the new tests without b46d262, plus 16f27f1's test): running;
+  expected to fail in `artifact-preflight (native)` (no `abstract_names.h`),
+  `windows-host-contracts` (C1083) and the `native-libs` abstract cases.
 
 ## Not verified
 
@@ -262,9 +360,15 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   (HUMAN_TEST.md section 0) are CI or manual.
 - `services_natives.cc` and the Java changes were not compiled here (they need
   the full framework build); only CI's build job compiles them.
-- The launch policy is carried but not used: no abstract-socket behavior changed,
-  and the shared namespace, its lifetime and the protected transport are not
-  implemented (see "Status").
+- The shared namespace covers only the unprotected runtime's managed stream
+  sockets. The protected runtime (the default install) and broker-less processes
+  still have per-application names; steps (b)-(e) in "Status".
+- No run here or in CI enrolls two apps with launch policies in one unprotected
+  broker, so EACCES between real apps is covered by the registry test and the
+  policy table only; HUMAN_TEST.md section 5 gives the manual run.
+- SO_PEERCRED on an abstract connection reports what the managed path reports
+  for pathnames today; authenticated peer credentials through the relay are part
+  of (b).
 - The cohost standalone run and the contained standalone DEX do not send a launch
   policy; they fall in the unauthenticated class described above.
 - The round-1 per-application mechanism's own open items remain until it is

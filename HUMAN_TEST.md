@@ -83,6 +83,70 @@ Expected: every app starts as it did before this branch.
 
 Sections 1-4 below are unchanged and still apply to this push.
 
+## 5. Round 2 (a): the shared namespace in the unprotected broker (run after section 0)
+
+Branch head: the `feat/posix-abstract-unix` head in PR_BODY.md (16f27f1 or later).
+This step moves abstract names of the unprotected runtime's managed stream
+sockets into binderd's one namespace. Installed apps run in the protected
+runtime, which still uses the round-1 per-application names (sections 1-3 keep
+their round-1 expectations until step (b)).
+
+### 5.1 Registry table (MSVC, no install)
+
+In "x64 Native Tools Command Prompt for VS 2022", from the repository root:
+
+    cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\abstract_names_test.cc /Fe:abstract-names-test.exe
+    abstract-names-test.exe
+
+Expected: no compiler warnings, no `FAIL` lines, last line
+
+    abstract names: 53 checks, 0 failures
+
+and `echo %errorlevel%` prints `0`.
+
+### 5.2 Two real processes through a real binderd (llvm-mingw build, run on Windows)
+
+From a full llvm-mingw Gesher build in WSL (section 2), copy `binderd.exe` and
+`unix_rights_process_test.exe` from the build directory into one Windows folder,
+for example `C:\gesher-733`. In PowerShell there (not elevated):
+
+    cd C:\gesher-733
+    $device = 'rights-processes-' + [guid]::NewGuid().ToString('N')
+    $broker = Start-Process -FilePath .\binderd.exe -ArgumentList $device -PassThru -WindowStyle Hidden
+    Start-Sleep -Milliseconds 500
+    $env:GESHER_BINDER = $device
+    .\unix_rights_process_test.exe | Tee-Object -FilePath out.txt
+    Stop-Process -Id $broker.Id -Force
+    Select-String -Path out.txt -Pattern 'abstract|ABSTRACT|checks,'
+
+Expected (these are the same commands as the CI `native-libs` track): 14
+`abstract:` lines, each ending in `ok` and none in `FAIL`, among them
+
+    abstract: another process gets EADDRINUSE for the bound name             ok
+    abstract: connect to a name nobody bound is ECONNREFUSED                 ok
+    abstract: another process connects, and its byte arrives                 ok
+    abstract: after this process closes it, the name is still bound (the child holds it) ok
+    abstract: the holder's death frees the name for a new bind               ok
+
+a line `ABSTRACT_LAST_REFERENCE bind_attempts=<n>` (report n; 1 means the name
+was free at the first bind after the holder died), and the last line ends with
+` checks, 0 failures`.
+
+Nothing is left in the broker's hidden directory for this device afterwards:
+
+    Get-ChildItem "$env:LOCALAPPDATA\Gesher\u" -Force | Measure-Object
+
+prints the same `Count` before and after the run (the test cleans up its own
+pathname files; the broker deletes each abstract name's hidden file with it).
+
+### 5.3 Not covered manually yet
+
+EACCES between two real apps needs two enrolled apps with launch policies in one
+broker. Installed apps use the protected runtime, which gets the shared namespace
+in step (b); section 3's probe then changes its expectation for the outsider from
+`Connection refused` to `Permission denied`. Until then the policy is covered by
+5.1 and the connect-policy table (0.1).
+
 ## 1. Windows host test (no Gesher install needed)
 
 In "x64 Native Tools Command Prompt for VS 2022", from the repository root:

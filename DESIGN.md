@@ -295,11 +295,33 @@ names in `ManagedBind`. palmoni5's three fixes stay in substance.
 
 ## 7. Commit plan (RFC #713 order)
 
-Progress (2026-12-15): steps 1-4 are on `feat/posix-abstract-unix` (f8fd4c2,
-d5e90c7, 5ecaf0a, 2df615d, ff5b7f4, f53fe51). Steps 5-7 are not started; the
-round-1 per-application mechanism is still in the branch. The cohost standalone
-run and the contained standalone DEX send no launch policy yet (unauthenticated
-class, section 6).
+Progress (2026-12-16): steps 1-4 are on `feat/posix-abstract-unix` (f8fd4c2,
+d5e90c7, 5ecaf0a, 2df615d, ff5b7f4, f53fe51), followed by main merged in (93359a1).
+Step 6 is split as (a)-(e) below; (a) is done for the unprotected runtime's
+managed stream sockets: fdfa67a, 830f069, 6f7166e (tests), b46d262 (registry
+`compat/binder/abstract_names.h` in binderd, guest routing), 16f27f1 (real-Windows
+cases in `unix_rights_process_test`). Next: (b) the protected runtime through the
+local relay, (c) the lifetime cases the relay adds, (d) removal of the
+per-application files, (e) real-Windows CI for two protected apps.
+
+Implementation notes for (a), differing from 5.3-5.5 where noted:
+- The registry is a portable header (`abstract_names.h`): `Bind` / `Listen` /
+  `Resolve` / `Release` keyed by the bound socket's `socket_shared::Identity`,
+  `Authorize` (EACCES), `ContextOf(Caller, uid, launch policy)`. binderd maps its
+  peer roles to `Caller` (application, system server, service manager, shell for
+  the launcher and operator; no lease: unknown).
+- Unprotected transport: not the relay yet. The broker binds the socket to a
+  private hidden name of its own (`NewManagedName`, `%LOCALAPPDATA%\Gesher\u`) in
+  its own security context (no impersonation), and connects an authorized client
+  to it without impersonation, reusing the managed listener/connection machinery
+  (backlog, pending accepts, named connection slots). Guests never receive or
+  send a native path for an abstract name.
+- Lifetime: the existing capability collector (`ReapSocketLifetimes`) releases
+  the name with the listener record and deletes the hidden file; an abstract
+  bind reaps first so a close-then-bind finds the name free.
+- Order: a denied caller gets EACCES before the backlog is checked; Linux checks
+  a full backlog first (`unix_stream_connect` lines 1735-1738 before
+  `security_unix_stream_connect` at 1768, torvalds/linux 741be8d).
 
 1. `test(binder)`: table-driven host test of the connect policy, rows 1-28 (fails: no policy).
 2. `feat(binder)`: `android_connect_policy.h` (pure, unused).
