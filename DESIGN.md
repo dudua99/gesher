@@ -323,6 +323,36 @@ Implementation notes for (a), differing from 5.3-5.5 where noted:
   a full backlog first (`unix_stream_connect` lines 1735-1738 before
   `security_unix_stream_connect` at 1768, torvalds/linux 741be8d).
 
+Plan for (b), read at 25d903b (for the next session; not started):
+- What exists: `CreateLocalPair` (`loopback_datagram.inc:963`) joins two guest
+  placeholders (AF_INET handles, `socket.cc` protected `socketpair`, line ~672)
+  into a `LocalPair` with `creator` credentials from the authenticated caller
+  (`ServeCreateLocalPair`, `binderd.cc` ~5770). `kListen`/`kAccept`
+  (`loopback_datagram.inc:560-585`) exist only for relayed TCP hosts, not for
+  local pairs. `LocalRightsHooks.retire`/`collect` and `SocketHandleCount` give
+  the last-reference signal.
+- Missing pieces, in order: (1) a broker `LocalListener` (placeholder identity,
+  backlog queue of server-side `LocalPair` ends, readiness bit in the listener's
+  snapshot, owner context and credentials); (2) `kLocalBind` / `kLocalListen` /
+  `kLocalConnect` / `kLocalAccept` on the protected relay wire, with the
+  `g_abstract_names` registry shared with (a) (the protected broker is the same
+  binderd binary, `GESHER_PROTECTED_BINDER`); `kLocalConnect` creates the pair
+  under the registry lock and queues the server end before readiness is
+  published (the QA-noted windows); (3) per-end peer credentials: a `LocalPair`
+  carries only `creator` today, so `SO_PEERCRED` of a named connection needs
+  each side's authenticated credentials (client sees the listener creator's,
+  server sees the client's); (4) the guest: in the protected runtime an
+  `AF_UNIX` stream socket is a native Winsock AF_UNIX socket from `socket()`
+  on, so the first abstract `bind`/`connect` must swap the description's
+  transport for a placeholder (as `StartLoopbackRelay` does for loopback TCP),
+  or every protected AF_UNIX stream socket must start as a placeholder and
+  bind/connect natively only for pathnames. The first keeps pathname sockets
+  unchanged and is the proposed choice (an internal mechanism, not an
+  application-visible decision).
+- Tests first: the protected admission fixture (`binder_protected_admission_test`,
+  Windows host) for bind/connect/accept/backlog/readiness/credentials through the
+  relay; a protected two-app CI track for (e).
+
 1. `test(binder)`: table-driven host test of the connect policy, rows 1-28 (fails: no policy).
 2. `feat(binder)`: `android_connect_policy.h` (pure, unused).
 3. `test` + `refactor(launch)`: unprotected launch policy through `Enroll` (no behavior change).
