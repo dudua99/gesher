@@ -1031,10 +1031,18 @@ public final class ChooserContractTest {
         withStream.setClipData(ClipData.newRawUri(null, clipOnly));
         check(windowsShareRows(root, Intent.createChooser(withStream, "Stream and image"), "image/png") == 2,
                 "An image ClipData URI beside a stream was taken as a preview image");
+        // No fixture app handles SEND_MULTIPLE, so with Windows Share withheld nothing
+        // resolves; taken as a preview, the image would make Windows Share the only choice.
         Intent multiple = new Intent(Intent.ACTION_SEND_MULTIPLE).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "t");
         multiple.setClipData(ClipData.newRawUri(null, clipOnly));
-        check(windowsShareRows(root, Intent.createChooser(multiple, "Multiple"), "image/png") == 2,
-                "A SEND_MULTIPLE ClipData image was taken as a preview image");
+        Harness multipleHarness = new Harness(); Share multipleShare = new Share().install(multipleHarness, root);
+        try (MimeFixture provider = new MimeFixture(multipleHarness)) {
+            provider.answer = "image/png";
+            check(multipleHarness.start(Intent.createChooser(multiple, "Multiple")) == ActivityManager.START_INTENT_NOT_RESOLVED
+                    && provider.queries.get() == 0 && multipleShare.shown.isEmpty() && multipleShare.opened.get() == 0
+                    && multipleHarness.pending() == 0 && multipleHarness.ui.shown.getCount() == 1,
+                    "A SEND_MULTIPLE ClipData image was taken as a preview image");
+        }
         Intent clipIsStream = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri);
         clipIsStream.setClipData(ClipData.newRawUri(null, uri));
         check(windowsShareRows(root, Intent.createChooser(clipIsStream, "Stream clip")) == 3,
