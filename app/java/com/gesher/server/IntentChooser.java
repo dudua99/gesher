@@ -210,12 +210,47 @@ final class IntentChooser {
         // Windows' own share targets follow the Android ones, as the sharesheet's system
         // actions do. A chosen-component callback does not withhold it: like the copy
         // action, it simply has no component to report (ChooserActivity.maybeSendShareResult).
-        if (shareAvailable && WindowsShare.payload(target) != null) {
-            if (options.size() == MAX_OPTIONS) throw new IllegalArgumentException("Too many chooser options");
-            options.add(Option.windowsShare(prepare(target, chooser, callerInfo(pm, caller)),
-                    WindowsShare.label()));
+        // The payload is checked again as the row would launch it, which also carries
+        // the chooser's ClipData. When exactly one Android app handles the share, that
+        // app opens directly, as without Windows Share (maintainer decision, PR #875):
+        // the row is not added, so the single choice keeps its auto-launch and
+        // EXTRA_AUTO_LAUNCH_SINGLE_CHOICE=false still shows only that app.
+        // A text share's preview candidate (WindowsShare.Payload.preview) is offered only
+        // when its provider reports an image type; any other ClipData-only URI withholds it.
+        if (shareAvailable && androidRows() != 1 && WindowsShare.payload(target) != null) {
+            Intent shared = prepare(target, chooser, callerInfo(pm, caller));
+            WindowsShare.Payload payload = WindowsShare.payload(shared);
+            if (payload != null && (payload.preview() == null || WindowsShare.previewType(providerType(payload.preview())))) {
+                if (options.size() == MAX_OPTIONS) throw new IllegalArgumentException("Too many chooser options");
+                options.add(Option.windowsShare(shared, WindowsShare.label()));
+            }
         }
         autoLaunch = shouldAutoLaunch(chooser, options);
+    }
+
+    /**
+     * The provider's MIME type of {@code uri}, through the same privileged lookup as the
+     * targets' type resolution (metadata only: it grants and reads nothing), or null.
+     */
+    private String providerType(android.net.Uri uri) {
+        if (resolver == null) return null;
+        long identity = android.os.Binder.clearCallingIdentity();
+        try {
+            return resolver.getType(uri);
+        } catch (RuntimeException unavailable) {
+            return null;
+        } finally {
+            android.os.Binder.restoreCallingIdentity(identity);
+        }
+    }
+
+    /** The rows that launch an Android component (not the system picker or Windows Share). */
+    private int androidRows() {
+        int rows = 0;
+        for (Option option : options) {
+            if (option.component != null) ++rows;
+        }
+        return rows;
     }
 
     static boolean shouldAutoLaunch(Intent chooser, List<Option> options) {
