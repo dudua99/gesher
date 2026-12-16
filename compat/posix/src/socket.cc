@@ -323,18 +323,20 @@ bool RecordsLinger(const ws::SocketDescription& description) {
          IsUnixPairEnd(description) || description.unix_named_stream.load();
 }
 
-// Whether the broker binds this AF_UNIX pathname (unix_rights.cc) rather
-// than the process itself.
+// Whether the broker binds this AF_UNIX name (unix_rights.cc) rather than
+// the process itself: a pathname, or an abstract name, which the broker holds
+// in the environment's one namespace (binderd, abstract_names.h).
 bool ManagesUnixBind(const SocketFd& state, const ws::Address& address) {
   return state.description->shared && address.family == ws::Family::kUnix &&
       state.description->shared->Data()->native_type == gesher::socket_shared::kNativeStream &&
-      address.data_len != 0 && address.data[0] != 0 && gesher::ManagedUnixAvailable();
+      address.data_len != 0 && gesher::ManagedUnixAvailable();
 }
 
 // bind to `address`, already a Windows name; `public_name` is the name the
-// application asked for, which getsockname reports.
+// application asked for, which getsockname reports. For an abstract name the
+// broker chooses the native transport, and `address` is empty.
 int BindNative(int fd, SocketFd& state, const ws::Address& address, const ws::Address& public_name) {
-  if (ManagesUnixBind(state, address)) {
+  if (ManagesUnixBind(state, public_name)) {
     int result;
     pthread_cleanup_push(ReleaseSocketControlCaller, &state);
     result = gesher::ManagedSocketBind(state, address, public_name);
@@ -379,7 +381,10 @@ static int ConnectToAddress(int fd, SocketFd& state, ws::Address address, Connec
                             void* context) {
   const bool managed_unix = state.description->shared && address.family == ws::Family::kUnix &&
       address.data_len != 0 && gesher::ManagedUnixAvailable();
-  if (!MapUnixPath(&address, false, managed_unix)) return -1;
+  // The broker resolves an abstract name in the environment's one namespace
+  // and decides who may connect; the guest never maps it to a native path.
+  const bool brokered_abstract = IsAbstractName(address) && ManagesUnixBind(state, address);
+  if (!brokered_abstract && !MapUnixPath(&address, false, managed_unix)) return -1;
   if (ws::HasDatagramRelay(state.description)) {
     int result, error;
     std::shared_ptr<ws::ConnectOperation> unused;
@@ -772,7 +777,12 @@ int bind(int fd, const struct sockaddr* addr, socklen_t len) {
   }
   ws::Address address;
   if (!ToAddress(addr, len, &address)) return -1;
-  if (IsAbstractName(address)) return BindAbstract(fd, state, address);
+  if (IsAbstractName(address)) {
+    if (ManagesUnixBind(state, address)) return BindNative(fd, state, ws::Address{ws::Family::kUnix}, address);
+    // No managed broker (the protected runtime, a process run alone): round
+    // 1's per-application names, until the broker holds those too.
+    return BindAbstract(fd, state, address);
+  }
   const ws::Address public_name = address;
   if (!MapUnixPath(&address, true, ManagesUnixBind(state, address))) return -1;
   return BindNative(fd, state, address, public_name);

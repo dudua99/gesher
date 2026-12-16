@@ -39,31 +39,40 @@ descriptor through descriptor transfer or addressing another process is unsuppor
 ### Abstract AF_UNIX names (#733)
 
 A Linux abstract name (`sun_path[0] == '\0'`, [unix(7)](https://man7.org/linux/man-pages/man7/unix.7.html)),
-which `LocalServerSocket(String)` and `LocalSocketAddress(String)` use, is kept
-per application. Windows AF_UNIX knows only pathnames, so
-`compat/posix/src/abstract_unix.cc` maps each name to a hidden socket file
-`gu-<16 hex digits>` in the process's `TEMP` directory: SHA-256 of the
-application's identity (`GESHER_APP_PACKAGE`, `ANDROID_DATA`) and the name's
-bytes, embedded NULs included. In the protected runtime `TEMP` is the
-application's own temporary directory, which all its processes share and only
-its AppContainer can open; on the developer device and in standalone runs the
-identity in the hash keeps applications apart in the user's `TEMP`. Another
-application's name is not found: `connect` gives `ECONNREFUSED`. If the full path
-does not fit `sun_path`, the directory's 8.3 short name is used, and failing
-that `bind`/`connect` return `ENAMETOOLONG`.
+which `LocalServerSocket(String)` and `LocalSocketAddress(String)` use, lives in
+one namespace per Gesher environment, as on Android, where every app shares the
+kernel's one table. The environment's broker (binderd) holds it
+(`compat/binder/abstract_names.h`), keyed by the name's bytes, embedded NULs
+included:
 
-`bind` holds `gu-<hash>.lock` open without sharing while the name is bound: a
-second `bind` of the name gives `EADDRINUSE` in any process, and a dead owner's
-lock goes with its process, so its leftover socket file is removed by the next
-`bind`. Closing the bound socket deletes the socket file, then the lock.
-`connect` to a name with no socket file gives `ECONNREFUSED`; a dead owner's file
-is refused by Winsock itself. `getsockname`, `getpeername` and a bound client's
-address from `accept` report the abstract form with its exact length.
+- `bind` of a name that is already bound gives `EADDRINUSE`, whoever asks.
+- `connect` to a name nobody bound, or whose socket does not listen, gives
+  `ECONNREFUSED`.
+- Otherwise Android's connect policy decides, with both SELinux layers: the
+  type-enforcement rule (`domain.te`: `connectto` within one domain) and the MLS
+  constraint (`mls`: equal levels unless one side is `mlstrustedsubject`). The
+  domain and level come from `seapp_contexts` for the process that bound the
+  listener and for the connecting process, from their authenticated broker role,
+  UID and trusted launch policy (`android_connect_policy.h`), never from the
+  guest. A denial gives `EACCES` and leaves the binding as it is. Processes with
+  no authenticated identity form one class that reaches only itself (a Gesher
+  choice for callers that are not apps).
+- The name is freed when the broker's capability collector finds the last
+  reference to the bound socket gone, in any process: fork, exec and
+  `SCM_RIGHTS` keep it, the death of the binding process alone does not free it.
 
-Limits: the name lives with the description in the process that bound it. A
-listening socket that outlives that process in another one (inherited across
-fork or exec, or sent with `SCM_RIGHTS`) keeps its connections but loses its
-name. Autobind (`bind` with only `sun_family`) is not provided. Only
+The broker binds the native Winsock transport to a private hidden name of its
+own (`%LOCALAPPDATA%\Gesher\u\<device>-<digits>`), in its own security context,
+and connects to it for an authorized caller; applications never see or open it.
+`getsockname`, `getpeername` and `accept` report the abstract form with its
+exact length.
+
+This is the path of the unprotected runtime's managed AF_UNIX stream sockets.
+The protected runtime and a process with no broker still use the earlier
+per-application socket files (`compat/posix/src/abstract_unix.cc`: a hidden
+`gu-<hash>` file in the application's `TEMP`) until the broker's local relay
+carries abstract names there too; between applications those names are not
+shared. Autobind (`bind` with only `sun_family`) is not provided. Only
 `SOCK_STREAM` exists, as for pathnames: Windows AF_UNIX has no datagram or
 seqpacket sockets.
 

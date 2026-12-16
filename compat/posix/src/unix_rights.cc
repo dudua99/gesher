@@ -738,7 +738,10 @@ int ManagedSocketBind(const SocketFd& state, const ws::Address& actual, const ws
       ? public_name.data_len
       : strnlen(reinterpret_cast<const char*>(public_name.data), public_name.data_len);
   const size_t public_limit = abstract ? 108 : 107;
-  if (!actual_length || actual_length >= 108 || !public_length || public_length > public_limit)
+  // An abstract name has no native path: the broker binds it in the
+  // environment's one namespace and chooses the transport itself.
+  const bool native_path = actual_length != 0 && actual_length < 108;
+  if ((!abstract && !native_path) || actual_length >= 108 || !public_length || public_length > public_limit)
     return errno = ENAMETOOLONG, -1;
   std::shared_ptr<SocketTransferPin> pin;
   if (PinSocketTransfer(state, &pin) < 0) return -1;
@@ -774,9 +777,12 @@ int ManagedSocketConnect(const std::shared_ptr<SocketTransferPin>& pin,
   *managed = false;
   if (address.family != ws::Family::kUnix || address.data_len > sizeof(address.data))
     return errno = EINVAL, -1;
+  // A pathname without its NUL, or an abstract name (#733) whole: its NUL,
+  // then bytes that may hold NULs. The broker resolves the abstract name.
   const char* path = reinterpret_cast<const char*>(address.data);
-  const size_t length = strnlen(path, address.data_len);
-  if (length == 0 || length >= 108) return errno = EINVAL, -1;
+  const bool abstract = address.data_len != 0 && address.data[0] == 0;
+  const size_t length = abstract ? address.data_len : strnlen(path, address.data_len);
+  if (length == 0 || length > (abstract ? 108u : 107u)) return errno = EINVAL, -1;
   Request request;
   request.Put<uint32_t>(wire::kSocketConnect);
   if (!PutSocketPin(request, pin)) return -1;
