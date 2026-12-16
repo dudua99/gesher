@@ -1624,9 +1624,13 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
      * migration) and the creator could grant each URI to a recipient without access of
      * its own. The copies are then made through the providers, and Windows' Share UI
      * opens from the covered application's window. Returns once it shows or failed; the
-     * copies are removed when Windows releases the share. Nothing is reported to a
-     * chooser callback: Windows targets are not Android components. Called on the
-     * chooser worker without ATM, launch or package monitors.
+     * copies are removed when the share is over: Windows completes or releases it, or
+     * 30 seconds after it was dismissed or its request failed, or 30 minutes after it
+     * opened at the latest. Nothing is reported to a chooser callback: Windows targets
+     * are not Android components. A text share's preview image is read the same way
+     * ({@link #copySharePreview}) and given to Windows only as the package's thumbnail,
+     * which the target may read; when it cannot be read, the text is shared without
+     * it. Called on the chooser worker without ATM, launch or package monitors.
      */
     private void shareIntentChoice(IntentChoice choice, IntentChooser.Option option) {
         WindowsShare.Backend backend = mWindowsShare;
@@ -1635,7 +1639,7 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         try {
             mShareWork.execute(choice::active, (control, shown) -> {
                 long identity = Binder.clearCallingIdentity();
-                WindowsShareFiles files = null;
+                WindowsShareFiles files = null, preview = null;
                 try {
                     requireDelegableStreams(choice, option.intent, payload.streams());
                     var creatorInfo = choice.creatorCode != null ? choice.creatorCode.applicationInfo(0)
@@ -1645,15 +1649,22 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
                             ? creatorInfo.nonLocalizedLabel.toString() : choice.creator;
                     String title = WindowsShare.title(payload, choice.request.chooser, senderLabel);
                     files = payload.streams().isEmpty() ? null : copyShareStreams(choice, creatorInfo, payload, control);
+                    preview = payload.preview() == null ? null
+                            : copySharePreview(choice, option.intent, creatorInfo, payload.preview(), control);
                     control.check();
                     WindowsShare.Session session = backend.show(title, payload.text(), payload.html(),
-                            files != null ? files.files : List.of(), shareOwnerPid(choice), control::live);
+                            files != null ? files.files : List.of(), preview != null ? preview.files.get(0) : null,
+                            shareOwnerPid(choice), control::live);
                     shown.getAsBoolean();
                     session.awaitEnd();
                 } finally {
                     if (files != null && !files.delete()) {
                         control.retain();
                         SystemServer.log("windows share: copies remain in " + files.directory);
+                    }
+                    if (preview != null && !preview.delete()) {
+                        control.retain();
+                        SystemServer.log("windows share: the preview copy remains in " + preview.directory);
                     }
                     Binder.restoreCallingIdentity(identity);
                 }
@@ -1708,6 +1719,45 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
             });
         }
         return WindowsShareFiles.copy(shareRoot(), sources, control::live, WindowsShareFiles.MAX_BYTES, control::retain);
+    }
+
+    /**
+     * A read-only copy of a text share's preview image (WindowsShare.Payload.preview), or
+     * null when the share goes on without one. It is read only as a stream would be: the
+     * prepared target grants read access and the creator could delegate it
+     * ({@link #requireDelegableStreams}), through the creator's provider access, while the
+     * creator's provider still reports an image type, and up to
+     * {@link WindowsShare#MAX_PREVIEW_BYTES}. Any other failure leaves the share without a
+     * preview and is logged; only the share's own cancellation or deadline ends it.
+     */
+    private WindowsShareFiles copySharePreview(IntentChoice choice, Intent prepared,
+            android.content.pm.ApplicationInfo creatorInfo, android.net.Uri uri, WindowsShareWork.Control control)
+            throws java.io.InterruptedIOException {
+        try {
+            requireDelegableStreams(choice, prepared, List.of(uri));
+            WindowsShare.Streams streams = mShareStreams != null ? mShareStreams
+                    : mAm.shareStreams(creatorInfo, choice.owner, control);
+            control.check();
+            String type = streams.type(uri);
+            control.check();
+            if (!WindowsShare.previewType(type)) throw new java.io.IOException("its type is " + type);
+            String extension = android.webkit.MimeTypeMap.getSingleton()
+                    .getExtensionFromMimeType(Intent.normalizeMimeType(type));
+            WindowsShareFiles.Source source = new WindowsShareFiles.Source() {
+                @Override public java.io.InputStream open() throws java.io.IOException { return control.watch(streams.open(uri)); }
+                @Override public String displayName() { return "preview"; }
+                @Override public String extension() { return extension; }
+            };
+            return WindowsShareFiles.copy(shareRoot(), List.of(source), control::live,
+                    WindowsShare.MAX_PREVIEW_BYTES, control::retain);
+        } catch (java.io.InterruptedIOException canceled) {
+            throw canceled;
+        } catch (java.io.IOException | RuntimeException unreadable) {
+            control.check();  // a read the share's cancellation broke ends the share, not only its preview
+            SystemServer.log("windows share: sharing without its preview image, which could not be read: "
+                    + unreadable.getMessage());
+            return null;
+        }
     }
 
     /** The application window the Share UI belongs to: the covered activity's, else the caller's. */
