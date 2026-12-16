@@ -108,7 +108,11 @@ is in `DESIGN.md` section 3 (notes branch), and the host test checks each row.
    name is a hidden broker name; an abstract listener's transport name is a
    hidden name too, so both ends were refused and send/receive failed. The
    callers now pass the connection's client name (39a994a makes the test print
-   which step fails). CI on a0095da: see "CI".
+   which step fails). palmoni5's 2a625c0 also left three Java fixtures that
+   build `PackageManagerService` without its constructor with a null
+   `mLaunchPolicy` (framework track NullPointerException); 0002dc5 and b6f8cef
+   give them the session (test-only). **CI 49808107545 at b6f8cef: green**,
+   including the real-Windows abstract cases on windows-2022 and windows-2025.
 4. (b) **started**, the protected runtime through the local relay:
    `compat/binder/local_listener.h` (a2d5cb4 test, aca153e implementation), the
    broker's queue for an abstract listener, host-tested against Linux (backlog,
@@ -458,7 +462,22 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   Every other case of the suite passed. Cause and fix: a0095da (see "Status").
 - **49795908435, this branch at 39a994a** (the diagnostic print): cancelled by
   the next dispatch before its Windows tests ran.
-- **49800441560, this branch at a0095da:** running; result to be added.
+- **49800441560, this branch at a0095da:** failed in `framework / framework`
+  (`tools/test_package_enabled_state.py`): `NullPointerException: Cannot invoke
+  "com.gesher.server.AndroidLaunchPolicy$Session.admitted(...)" because
+  "this.mLaunchPolicy" is null` at `PackageManagerService.publishPrepared`. The
+  fixture builds the service with `Unsafe.allocateInstance` (no constructor);
+  the field came with 2a625c0, which had no CI run of its own. Every Windows
+  test shard was skipped behind it. Fixed in the fixtures: 0002dc5, b6f8cef.
+- **49807915231, this branch at 0002dc5:** cancelled by the next dispatch.
+- **49808107545, this branch at b6f8cef: green** (all jobs). `test-native`
+  on windows-2022 and windows-2025:
+  `PASS  native libs: SCM_RIGHTS between processes: receiver close, per-sender quota, authenticated stream queues`,
+  the step that failed at 25d903b (`unix_rights_process_test`, which holds the
+  abstract cases; a passing step prints only its PASS line);
+  `windows-host-contracts` ran the new `local_listener_test` step with
+  `cl /std:c++17 /W4 /WX`; `artifact-preflight (native)` ran
+  `test_local_listener.py --sanitize`; `framework` passed with the fixture fixes.
 - **49739829464, `ci/abstract-unix-r2-test-only` at e8276b4** (5b75951 has the
   tree of 6f7166e: the new tests without b46d262; e8276b4 adds 16f27f1's test):
   fails where intended. `artifact-preflight (native)`:
@@ -489,7 +508,11 @@ project's definitions, bionic uapi headers): `binderd.cc`, `protected_bootstrap.
   can bind or connect an abstract name through the broker. Its behavior on
   Windows is only the MSVC host test.
 - The (a) fix was diagnosed from the code and the failing CI output, not from a
-  run here; the CI run on a0095da is its evidence.
+  run here; CI 49808107545 is its evidence. The `ABSTRACT_CONNECT` diagnostic
+  lines are printed only into the step's own output, which CI shows for
+  failing steps only.
+- The three Java fixture fixes (0002dc5, b6f8cef) were not compiled here (they
+  need the framework build); the CI `framework` job compiled and ran them.
 - Nothing ran on Windows from this session; MSVC `/W4 /WX` of the new test, the
   `peer_launch_policy_test` run, the protected probes and the installed launches
   (HUMAN_TEST.md section 0) are CI or manual.
