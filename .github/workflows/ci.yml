@@ -319,6 +319,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Launch failure text test compilation failed' }
           & .\launch-failure-text-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Launch failure paragraph direction checks failed' }
+      - name: Protected startup record keeps the exit code of the process that ended it
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++17 /EHsc /W4 /WX tests/native/protected_startup_exits_test.cc /Fe:protected-startup-exits-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Protected startup exits test compilation failed' }
+          & .\protected-startup-exits-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Protected startup exit checks failed' }
       - name: APK information file parsing for the install confirmation
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -343,6 +351,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX connect policy test compilation failed' }
           & .\android-connect-policy-test.exe
           if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX connect policy checks failed' }
+      - name: Abstract AF_UNIX names in the broker's one namespace (#733)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          cl /nologo /std:c++17 /EHsc /W4 /WX tests\native\abstract_names_test.cc /Fe:abstract-names-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX name registry test compilation failed' }
+          & .\abstract-names-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Abstract AF_UNIX name registry checks failed' }
+      - name: Camera frame rates through the protected camera broker (#785)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $test = 'tests\devices\camera_broker'
+          cl /nologo /std:c++17 /EHsc /W4 /WX /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /D_WIN32_WINNT=0x0A00 /I "$test\standins" "$test\camera_broker_rates_test.cc" "$test\guest_side.cc" "$test\host_side.cc" /Fe:camera-broker-rates-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Camera broker rates test compilation failed' }
+          & .\camera-broker-rates-test.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Camera broker rates checks failed' }
       - name: Shared media log byte snapshots on PowerShell 7
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -915,6 +940,7 @@ jobs:
           python3 tools/test_named_stream_io.py --sanitize
           python3 tools/test_named_recvfrom.py --sanitize
           python3 tools/test_android_connect_policy.py --sanitize
+          python3 tools/test_abstract_names.py --sanitize
           python3 tools/test_unix_rights_delivery.py --sanitize
           python3 tools/test_socket_lifetime_graph.py --sanitize
           python3 tools/test_socket_shared_lifecycle.py --sanitize
@@ -1057,6 +1083,7 @@ jobs:
           python3 tools/test_binder_output_ownership.py --sanitize --negative-controls
           python3 tools/test_binder_receive_views.py --sanitize
           python3 tools/test_camera_capture_allocations.py --sanitize
+          python3 tools/test_camera_broker_rates.py --sanitize
           python3 tools/test_layered_bitmap_cache.py --sanitize
           python3 tools/test_bitmap_shared.py --sanitize
           python3 tools/test_camera_conversion_allocations.py --sanitize

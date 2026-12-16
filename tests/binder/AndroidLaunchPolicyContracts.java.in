@@ -105,12 +105,26 @@ public final class AndroidLaunchPolicyContracts {
                 "the GMS name alone, without a verified system addon, is an ordinary app");
 
         check(AndroidLaunchPolicy.pack(1, 10000) == packed(1, 10000), "CUR_DEVELOPMENT fits the wire");
-        check(rejects(() -> AndroidLaunchPolicy.pack(1, 0)), "target SDK 0 is refused");
+        // Target SDK 0 is the manifest default of old applications; Android keeps it in seinfo
+        // (SELinuxMMAC) and seapp_contexts maps it to untrusted_app_25.
+        check(AndroidLaunchPolicy.pack(1, 0) == packed(1, 0) && packed(1, 0) != 0,
+                "target SDK 0 is a valid policy, distinct from the zero no-policy word");
+        check(rejects(() -> AndroidLaunchPolicy.pack(1, -1)), "a negative target SDK is refused");
         check(rejects(() -> AndroidLaunchPolicy.pack(1, 0x10000)), "a target SDK beyond 16 bits is refused");
+        check(rejects(() -> AndroidLaunchPolicy.pack(0, 0)), "class 0 with SDK 0 is refused");
         check(rejects(() -> AndroidLaunchPolicy.pack(4, 34)), "a class Gesher never produces is refused");
-        ApkPackage broken = new ApkPackage("example.broken", 10107, 0, false);
-        check(rejects(() -> AndroidLaunchPolicy.of(List.of(broken), broken, "example.broken")),
-                "a manifest without a target SDK is refused, not guessed");
+        ApkPackage unset = new ApkPackage("example.unset", 10107, 0, false);
+        check(AndroidLaunchPolicy.of(List.of(unset), unset, "example.unset") == packed(1, 0),
+                "an application without a target SDK keeps its legacy policy");
+        ApkPackage zeroMember = new ApkPackage("example.shared.zero", 10108, 0, false);
+        ApkPackage modernMember = new ApkPackage("example.shared.modern", 10108, 34, false);
+        List<ApkPackage> zeroGroup = List.of(zeroMember, modernMember);
+        check(AndroidLaunchPolicy.of(zeroGroup, modernMember, "example.shared.modern") == packed(1, 0)
+                        && AndroidLaunchPolicy.of(zeroGroup, zeroMember, "example.shared.zero") == packed(1, 0),
+                "a sharedUserId member with target SDK 0 gives every member one legacy policy");
+        ApkPackage negative = new ApkPackage("example.negative", 10109, -1, false);
+        check(rejects(() -> AndroidLaunchPolicy.of(List.of(negative), negative, "example.negative")),
+                "a negative manifest target SDK is refused, not guessed");
 
         System.out.println("AndroidLaunchPolicy contracts: " + checks + " checks, " + failures + " failures");
         if (failures != 0) System.exit(1);

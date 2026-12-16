@@ -45,6 +45,7 @@
 #include "../posix/src/system_linker.h"
 #include "rooted_storage_server.h"
 #include "services_zygote.h"
+#include "held_installation_code.h"
 #include "legacy_keystore_archive.h"
 #include "services_dexopt_watch.h"
 #include "../usb_storage/protected_runtime_client.h"
@@ -227,7 +228,8 @@ static jboolean Zygote_protectedSystemServer(JNIEnv*, jclass) {
 
 static jint Zygote_spawnProtected(JNIEnv* env, jclass, jstring packageName,
         jstring processName, jstring apkPath, jstring apkSha256, jstring signerSha256, jstring installationOwner,
-        jobjectArray archives, jint uid, jint targetSdk, jlong startSequence, jobjectArray environment) {
+        jobjectArray archives, jint uid, jint targetSdk, jint launchPolicy, jlong startSequence,
+        jobjectArray environment) {
     if (uid < 10000 || targetSdk <= 0 || startSequence <= 0) return -87;
     gesher::usb_storage::ProtectedSpawnSpec spec;
     spec.package_name = ZygoteString(env, packageName);
@@ -241,6 +243,7 @@ static jint Zygote_spawnProtected(JNIEnv* env, jclass, jstring packageName,
     for (size_t i = 0; i < code.size(); i += 2) spec.archives.emplace_back(code[i], code[i + 1]);
     spec.uid = static_cast<uint32_t>(uid);
     spec.target_sdk = static_cast<uint32_t>(targetSdk);
+    spec.launch_policy = static_cast<uint32_t>(launchPolicy);
     spec.start_sequence = static_cast<uint64_t>(startSequence);
     spec.environment = ZygoteStrings(env, environment);
     if (env->ExceptionCheck()) return -8;
@@ -316,7 +319,7 @@ static jint DesktopFiles_refresh(JNIEnv*, jclass) {
 }
 
 static jobjectArray DesktopFiles_query(JNIEnv* env, jclass, jint op, jobjectArray args, jint flags) {
-    if (op < 1 || (op > 6 && op != 10 && op != 11)) { DesktopFileError(env, ERROR_INVALID_PARAMETER); return nullptr; }
+    if (op < 1 || (op > 6 && op != 10 && op != 11 && op != 13 && op != 14)) { DesktopFileError(env, ERROR_INVALID_PARAMETER); return nullptr; }
     auto arguments = DesktopFileArguments(env, args); if (env->ExceptionCheck()) return nullptr;
     HANDLE file = nullptr; std::vector<std::wstring> values;
     const DWORD status = gesher::binder_endpoint::DesktopFilesystem(op, arguments, flags, &file, &values);
@@ -422,14 +425,14 @@ static jint Zygote_spawnProtectedApp(JNIEnv* env, jclass, jstring commandLine,
                                      jobjectArray set, jobjectArray unset, jstring logPath,
                                      jstring name, jstring displayName, jobjectArray capabilities,
                                      jint uid, jlong installHigh, jlong installLow, jlong startSeq,
-                                     jlong pin, jboolean unisolatedApproved) {
+                                     jlong pin, jboolean unisolatedApproved, jint launchPolicy) {
     gesher::zygote::AppContainerSpec spec{
         ZygoteString(env, name), ZygoteString(env, displayName), ZygoteStrings(env, capabilities)};
     return gesher::zygote::SpawnProtectedApp(ZygoteString(env, commandLine),
         ZygoteStrings(env, set), ZygoteStrings(env, unset), ZygoteString(env, logPath),
         spec, static_cast<uint32_t>(uid), ZygoteInstallation(installHigh, installLow),
         startSeq > 0 ? static_cast<uint64_t>(startSeq) : 0, static_cast<uint64_t>(pin),
-        unisolatedApproved == JNI_TRUE);
+        unisolatedApproved == JNI_TRUE, static_cast<uint32_t>(launchPolicy));
 }
 
 static std::u16string ZygoteOwner(jlong high, jlong low) {
@@ -446,6 +449,16 @@ static jint Zygote_prepareProtectedIsolation(JNIEnv* env, jclass, jstring packag
 }
 static jint Zygote_commitProtectedIsolation(JNIEnv* env, jclass, jstring package, jlong high, jlong low, jboolean desktop) {
     return static_cast<jint>(gesher::usb_storage::ProtectedCommitIsolation(ZygoteString(env, package), ZygoteOwner(high, low), desktop == JNI_TRUE));
+}
+static jboolean Zygote_heldInstallationCode(JNIEnv* env, jclass, jstring source, jstring destination) {
+    if (!gesher::usb_storage::ProtectedRuntimeIsSystemServer()) return JNI_FALSE;
+    const auto code = ZygoteString(env, source), trash = ZygoteString(env, destination);
+    if (code.empty() || trash.empty() || env->ExceptionCheck()) return JNI_FALSE;
+    const auto probe = gesher::zygote::HeldInstallationCode(std::wstring(code.begin(), code.end()),
+                                                           std::wstring(trash.begin(), trash.end()));
+    std::fprintf(stderr, "gesher-zygote: uninstall code probe %s (Windows error %lu)\n",
+                 probe.reason, probe.error);
+    return probe.held ? JNI_TRUE : JNI_FALSE;
 }
 static jboolean Zygote_retireProtectedInstallation(JNIEnv* env, jclass, jstring package, jlong high, jlong low) {
     return gesher::usb_storage::ProtectedRuntimeIsSystemServer() &&
@@ -1223,7 +1236,7 @@ static const JNINativeMethod gZygoteMethods[] = {
     {"nativeStartProtectedRuntime", "(Ljava/lang/String;)I", GESHER_JNI(Zygote_startProtectedRuntime)},
     {"nativeSpawnProtected",
      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
-     "[Ljava/lang/String;IIJ[Ljava/lang/String;)I", GESHER_JNI(Zygote_spawnProtected)},
+     "[Ljava/lang/String;IIIJ[Ljava/lang/String;)I", GESHER_JNI(Zygote_spawnProtected)},
     {"nativeSpawn",
      "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;Z)I",
      GESHER_JNI(Zygote_spawn)},
@@ -1246,11 +1259,12 @@ static const JNINativeMethod gZygoteMethods[] = {
     {"nativePrepareProtectedOperator", "(IJ)Z", GESHER_JNI(Zygote_prepareProtectedOperator)},
     {"nativeSpawnProtectedApp",
      "(Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;"
-     "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;IJJJJZ)I",
+     "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;IJJJJZI)I",
      GESHER_JNI(Zygote_spawnProtectedApp)},
     {"nativePrepareProtectedIsolation", "(Ljava/lang/String;JJZ)I", GESHER_JNI(Zygote_prepareProtectedIsolation)},
     {"nativeCommitProtectedIsolation", "(Ljava/lang/String;JJZ)I", GESHER_JNI(Zygote_commitProtectedIsolation)},
     {"nativeRetireProtectedInstallation", "(Ljava/lang/String;JJ)Z", GESHER_JNI(Zygote_retireProtectedInstallation)},
+    {"nativeHeldInstallationCode", "(Ljava/lang/String;Ljava/lang/String;)Z", GESHER_JNI(Zygote_heldInstallationCode)},
     {"nativeChangeProtectedInstallation", "(Ljava/lang/String;JJZ)Z", GESHER_JNI(Zygote_changeProtectedInstallation)},
     {"nativeStopProtectedInstallation", "(Ljava/lang/String;JJJ)Z", GESHER_JNI(Zygote_stopProtectedInstallation)},
     {"nativeEnsureAppContainer", "(Ljava/lang/String;Ljava/lang/String;)I",

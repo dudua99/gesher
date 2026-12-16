@@ -178,7 +178,20 @@ void LaunchPolicyIsValidated() {
   Check(round_trip && round_trip->app_class == AppClass::kGmsCore && round_trip->seinfo_target_sdk == 34,
         "a launch policy survives its wire form");
   Check(!LaunchPolicy::Unpack(0), "an absent launch policy is not a policy");
-  Check(!LaunchPolicy::Unpack(LaunchPolicy{AppClass::kOrdinary, 0}.Pack()), "target SDK 0 is refused");
+  // Target SDK 0 is the manifest default of old applications (seinfo keeps it, untrusted_app_25);
+  // the nonzero class bits keep it apart from the absent word 0.
+  const auto legacy = LaunchPolicy::Unpack(LaunchPolicy{AppClass::kOrdinary, 0}.Pack());
+  Check(legacy && legacy->app_class == AppClass::kOrdinary && legacy->seinfo_target_sdk == 0,
+        "target SDK 0 is a valid launch policy");
+  Check(!LaunchPolicy::Unpack(0), "word 0 stays absent although target SDK 0 is valid");
+  Check(!LaunchPolicy::Unpack(30u), "an SDK without a class is not a policy");
+  const auto legacy_user = policy::ForApplication(10060, LaunchPolicy{AppClass::kOrdinary, 0});
+  Check(legacy_user && legacy_user->domain == policy::Domain::kUntrustedApp25 &&
+            legacy_user->level == App(10060, 25).level && legacy_user->level.count == 2,
+        "target SDK 0 is untrusted_app_25 with the user level");
+  Check(legacy_user && policy::Decide(*legacy_user, App(10060, 25)) == ConnectDecision::kAllowed &&
+            policy::Decide(*legacy_user, App(10060, 34)) == ConnectDecision::kDeniedTypeEnforcement,
+        "target SDK 0 shares a domain with SDK 25 and not with a modern app");
   Check(!LaunchPolicy::Unpack((9u << 16) | 30u), "an unknown app class is refused");
   Check(!LaunchPolicy::Unpack((1u << 24) | (1u << 16) | 30u), "reserved bits are refused");
   // UID ranges, android_seapp.c: _app is 10000-19999 of a user, _isolated is 99000-99999.
