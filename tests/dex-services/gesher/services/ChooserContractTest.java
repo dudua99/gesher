@@ -1164,8 +1164,15 @@ public final class ChooserContractTest {
             Object[] shown = share.shown.get(0);
             check("Preview".equals(shown[0]) && "Shared link".equals(shown[1]) && shown[2] == null && share.files.isEmpty(),
                     "Windows did not receive the text alone: the preview image became shared content");
-            check(!h.access(h.target1, image, 1) && !h.access(h.target2, image, 1),
-                    "Windows Share granted the preview image to an Android app");
+            // The publisher (target2 when it serves the image) reads its own provider's URI
+            // without a grant, as on Android, so for it check only that it holds no grant.
+            for (ApkPackage app : List.of(h.target1, h.target2)) {
+                boolean granted = !app.packageName.equals(publisher) ? h.access(app, image, 1)
+                        : (Boolean)invoke(invoke(h.tasks, "uriGrants", new Class<?>[0]), "hasAny",
+                                new Class<?>[]{ApkPackage.class, android.content.pm.ProviderInfo.class}, app,
+                                h.pm.getProviderInfo(new ComponentName(publisher, publisher + ".Provider"), 0, 0));
+                check(!granted, "Windows Share granted the preview image to an Android app");
+            }
             check(h.owner.results.size() == 1 && h.owner.results.get(0).mResultCode == Activity.RESULT_CANCELED,
                     "A text share with a preview did not end the chooser as canceled once");
             check(share.preview == null || share.preview.exists(), "The preview copy was removed while Windows may still show it");
