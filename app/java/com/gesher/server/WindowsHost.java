@@ -550,7 +550,8 @@ public final class WindowsHost {
 
     /**
      * Opens an iCalendar object ({@link CalendarEventIcs}) with the user's default .ics app:
-     * saved under the desktop user's %LOCALAPPDATA%\Gesher\calendar-events and opened with
+     * saved in calendar-events of the desktop user's Gesher profile (GESHER_PROFILE, else
+     * %LOCALAPPDATA%\Gesher), kept for a day, and opened with
      * ShellExecuteExW (compat/devsvc/calendar_event_win.h). True when Windows started an app
      * with it; that is not a saved event, which the user decides in that app.
      */
