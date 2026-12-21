@@ -4551,10 +4551,12 @@ public final class ActivityTaskManagerService extends IActivityTaskManager.Defau
         if (WindowsUriHandlers.isCalendarRequest(intent)) {
             // The event the app described, as an iCalendar file (CalendarEventIcs). The app
             // gets no result data: AOSP Calendar returns none, and the user may still discard
-            // the event in the Windows app.
-            return new ExternalLaunch("calendar event", "ics", () -> sOpenCalendarEvent.test(
-                    CalendarEventIcs.fromIntent(intent, java.time.Instant.now(),
-                            java.time.ZoneId.systemDefault(), java.util.UUID.randomUUID().toString())));
+            // the event in the Windows app. An event no file can hold opens nothing.
+            return new ExternalLaunch("calendar event", "ics", () -> {
+                String ics = CalendarEventIcs.fromIntent(intent, java.time.Instant.now(),
+                        java.time.ZoneId.systemDefault(), java.util.UUID.randomUUID().toString());
+                return ics != null && sOpenCalendarEvent.test(ics);
+            });
         }
         Uri data = intent.getData();
         if (data == null) return null;
