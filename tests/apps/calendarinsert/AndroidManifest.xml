@@ -2,8 +2,8 @@
 <!-- Manual probe of "Add to calendar": each activity starts one CalendarContract insert
      the way apps do, reports on stdout ("calendarinsert: ...") and finishes. It has no UI
      of its own; what appears is the Windows calendar app, or Gesher's chooser for the
-     chooser case. Start one with gesher-app's launch command and its activity option,
-     naming the activity (for example .ChooserActivity). -->
+     chooser case. Start one with gesher-app and its activity option, naming the
+     activity (for example .ChooserActivity); tests/uri-handlers/HUMAN_TEST.md lists them. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.gesher.calendarinsert"
     android:versionCode="1"
@@ -19,6 +19,8 @@
         </activity>
         <activity android:name=".DataOnlyActivity" android:exported="true" />
         <activity android:name=".HebrewAllDayActivity" android:exported="true" />
+        <activity android:name=".WeeklyByDayActivity" android:exported="true" />
+        <activity android:name=".AcrossClockChangeActivity" android:exported="true" />
         <activity android:name=".ChooserActivity" android:exported="true" />
         <activity android:name=".ExistingEventActivity" android:exported="true" />
     </application>
