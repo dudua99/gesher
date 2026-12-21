@@ -1,0 +1,45 @@
+name: fsi-shots
+on:
+  push:
+    branches: [ci/fsi-shots]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - uses: actions/checkout@v4
+        with:
+          repository: gesher-runtime/gesher
+          ref: 9dac873fb1150571aa581e49bcb3b2720926fd42
+          path: before
+          sparse-checkout: |
+            tools/package
+            tests/windows/shell
+      - uses: actions/checkout@v4
+        with:
+          repository: dudua99/gesher
+          ref: feat/full-screen-intent-access
+          path: after
+          sparse-checkout: |
+            tools/package
+            tests/windows/shell
+      - name: Render the App info dialog, before and after, in English and Hebrew
+        shell: powershell
+        run: |
+          foreach ($side in 'before', 'after') {
+            foreach ($language in 'en', 'he') {
+              powershell -NoProfile -STA -ExecutionPolicy Bypass -File tool/fsi-shots.ps1 -Root $side -Out shots -Language $language -Label $side
+              if ($LASTEXITCODE -ne 0) { throw "$side/$language failed" }
+            }
+          }
+          Get-ChildItem shots | ForEach-Object { "$($_.Name) $($_.Length)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fsi-shots
+          path: shots
+          retention-days: 3
