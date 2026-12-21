@@ -16,7 +16,9 @@ import java.util.regex.Pattern;
 
 /**
  * Whether a recurrence rule is an RFC 5545 RECUR value (section 3.3.10) that may stand
- * in a VEVENT whose DTSTART is a UTC date-time, or a DATE for an all-day event.
+ * in a VEVENT whose DTSTART is a date-time in UTC or with a time zone, or a DATE for an
+ * all-day event (UNTIL is a UTC date-time for the first two, a DATE for the last, and a
+ * DATE start takes no BYSECOND, BYMINUTE or BYHOUR).
  *
  * <p>An event file carries an app's rule only when it is one; a rule that is not is left
  * out, never repaired. The grammar is case-insensitive (RFC 5234 strings).
@@ -38,20 +40,50 @@ final class RecurrenceRuleSyntax {
 
     /**
      * @param rule the rule, without "RRULE:"
-     * @param dateStart true when DTSTART is a DATE (an all-day event), false for a UTC
-     *     date-time; UNTIL must have the same value type (RFC 5545 section 3.3.10)
+     * @param dateStart true when DTSTART is a DATE (an all-day event), false for a
+     *     date-time; UNTIL must be a DATE or a UTC date-time to match (RFC 5545 section 3.3.10)
      */
     static boolean isValid(String rule, boolean dateStart) {
-        Map<String, String> parts = parts(rule.toUpperCase(Locale.ROOT));
-        if (parts == null) return false;
-        String frequency = parts.get("FREQ");
-        if (frequency == null || !FREQUENCIES.contains(frequency)) return false;
-        if (parts.containsKey("UNTIL") && parts.containsKey("COUNT")) return false;
-        for (Map.Entry<String, String> part : parts.entrySet()) {
-            if (!validPart(part.getKey(), part.getValue(), dateStart)) return false;
-        }
-        return frequencyAllows(frequency, parts);
+        return problem(rule, dateStart) == null;
     }
+
+    /**
+     * Why {@code rule} is not such a value, for the log; null when it is one. The reason
+     * names rule parts of RFC 5545 only, never the app's text.
+     */
+    static String problem(String rule, boolean dateStart) {
+        Map<String, String> parts = parts(rule.toUpperCase(Locale.ROOT));
+        if (parts == null) return "not a list of NAME=VALUE parts, each once";
+        String frequency = parts.get("FREQ");
+        if (frequency == null) return "no FREQ";
+        if (!FREQUENCIES.contains(frequency)) return "an unknown FREQ";
+        if (parts.containsKey("UNTIL") && parts.containsKey("COUNT")) return "both UNTIL and COUNT";
+        // Section 3.3.10: BYSECOND, BYMINUTE and BYHOUR MUST NOT be specified with a DATE start.
+        if (dateStart && (parts.containsKey("BYSECOND") || parts.containsKey("BYMINUTE")
+                || parts.containsKey("BYHOUR"))) {
+            return "BYSECOND, BYMINUTE or BYHOUR in an all-day event's rule";
+        }
+        for (Map.Entry<String, String> part : parts.entrySet()) {
+            String name = part.getKey();
+            if (!validPart(name, part.getValue(), dateStart)) {
+                if (!PARTS.contains(name)) return "a rule part RFC 5545 does not define";
+                if (name.equals("UNTIL")) {
+                    return dateStart ? "UNTIL is not a DATE, as an all-day event needs"
+                            : "UNTIL is not a UTC date-time, as a timed event needs";
+                }
+                return "an invalid " + name;
+            }
+        }
+        return frequencyAllows(frequency, parts) ? null : "a rule part FREQ=" + frequency + " does not allow";
+    }
+
+    /** The parts of a valid rule ({@link #isValid}) by name, names and values in upper case. */
+    static Map<String, String> partsOf(String rule) {
+        return parts(rule.toUpperCase(Locale.ROOT));
+    }
+
+    private static final Set<String> PARTS = Set.of("FREQ", "UNTIL", "COUNT", "INTERVAL", "BYSECOND",
+            "BYMINUTE", "BYHOUR", "BYMONTHDAY", "BYYEARDAY", "BYSETPOS", "BYWEEKNO", "BYMONTH", "BYDAY", "WKST");
 
     /** NAME=VALUE parts, each name once; null when the rule is not a list of them. */
     private static Map<String, String> parts(String rule) {
