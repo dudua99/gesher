@@ -104,14 +104,14 @@ function Save-Png($element, [string] $path) {
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $file = Join-Path $Out "$Label-$Language.png"
 $script:Shot = @{ Ticks = 0; Stable = 0; Last = -1; Failure = $null; Report = $null }
-$script:owner = [System.Windows.Window]::new()
-$owner.ShowInTaskbar = $false; $owner.ShowActivated = $false; $owner.Opacity = 0
-$owner.Width = 80; $owner.Height = 80
-$owner.Show()
+$script:window = [System.Windows.Window]::new()
+$window.ShowInTaskbar = $false; $window.ShowActivated = $false; $window.Opacity = 0
+$window.Width = 80; $window.Height = 80
+$window.Show()
 $timer = [System.Windows.Threading.DispatcherTimer]::new()
 $timer.Interval = [TimeSpan]::FromMilliseconds(100)
 $timer.Add_Tick({
-    $dialog = @($owner.OwnedWindows)[0]
+    $dialog = @($window.OwnedWindows)[0]
     if (-not $dialog -or -not $dialog.IsLoaded) { return }
     $script:Shot.Ticks++
     $done = $false
@@ -134,7 +134,7 @@ $timer.Start()
 $null = Show-ModernConfirmDialog -Title 'Example' -SubTitle 'com.example.app' `
     -Message (Get-GesherText 'cp_app_info_installed' @('2026-12-20 12:00')) `
     -Detail (Get-GesherText 'cp_app_info_detail') -CancelText (Get-GesherText 'cp_app_info_close') `
-    -SpecialAccessPackage 'com.example.app' -OwnerWindow $owner -CloseOnly
-$owner.Close()
+    -SpecialAccessPackage 'com.example.app' -OwnerWindow $window -CloseOnly
+$window.Close()
 if ($script:Shot.Failure) { throw "No screenshot ($Label/$Language): $($script:Shot.Failure)" }
 Write-Output $script:Shot.Report
