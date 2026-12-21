@@ -12,6 +12,8 @@
 //   calendar app, and either answer must be a clean one.
 // - Event files are written as UTF-8 (Hebrew included) under new names in a temporary
 //   folder, and only "*.ics" files older than a day are removed from it.
+// - The event folder is calendar-events in the Gesher profile: GESHER_PROFILE when it is
+//   set (a temporary profile here), otherwise %LOCALAPPDATA%\Gesher.
 //
 //   cl /nologo /std:c++17 /EHsc /W4 /WX compat\devsvc\url_handlers_win.cc
 //      compat\devsvc\calendar_event_win.cc tests\uri-handlers\calendar_event_windows_test.cc
@@ -165,17 +167,51 @@ void EventFiles() {
   Check(dev::OpenCalendarEvent(L"not an event") == dev::CalendarEventOpen::kInvalidEvent,
         "an invalid event is refused before anything is written or opened");
 
+  // The runner's own GESHER_PROFILE, if any, is put back at the end.
+  wchar_t inherited[32768]{};
+  DWORD inherited_length = GetEnvironmentVariableW(L"GESHER_PROFILE", inherited, 32768);
+  SetEnvironmentVariableW(L"GESHER_PROFILE", nullptr);
   std::wstring folder = dev::CalendarEventFolder();
   std::printf("info event folder: %ls\n", folder.c_str());
-  const std::wstring suffix = L"\\Gesher\\calendar-events";
-  Check(folder.size() > suffix.size() && folder.compare(folder.size() - suffix.size(), suffix.size(), suffix) == 0 &&
-            (GetFileAttributesW(folder.c_str()) & FILE_ATTRIBUTE_DIRECTORY),
-        "the user's event folder is %LOCALAPPDATA%\\Gesher\\calendar-events");
+  PWSTR local = nullptr;
+  std::wstring standard;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, nullptr, &local))) {
+    standard = std::wstring(local) + L"\\Gesher\\calendar-events";
+    CoTaskMemFree(local);
+  }
+  Check(!standard.empty() && folder == standard && (GetFileAttributesW(folder.c_str()) & FILE_ATTRIBUTE_DIRECTORY),
+        "without GESHER_PROFILE the event folder is %LOCALAPPDATA%\\Gesher\\calendar-events");
 
   wchar_t temp[MAX_PATH]{};
   GetTempPathW(MAX_PATH, temp);
   std::wstring scratch = std::wstring(temp) + L"gesher-calendar-test-" + std::to_wstring(GetCurrentProcessId());
   CreateDirectoryW(scratch.c_str(), nullptr);
+
+  // A selected or portable profile (GESHER_PROFILE, given here with a trailing separator).
+  const std::wstring profile = scratch + L"\\profile";
+  SetEnvironmentVariableW(L"GESHER_PROFILE", (profile + L"\\").c_str());
+  std::wstring profile_folder = dev::CalendarEventFolder();
+  std::printf("info event folder with GESHER_PROFILE: %ls\n", profile_folder.c_str());
+  Check(profile_folder == profile + L"\\calendar-events" &&
+            (GetFileAttributesW(profile_folder.c_str()) & FILE_ATTRIBUTE_DIRECTORY),
+        "with GESHER_PROFILE the event folder is <profile>\\calendar-events, created");
+  SetEnvironmentVariableW(L"GESHER_PROFILE", (profile + L"\\missing\\deeper").c_str());
+  Check(dev::CalendarEventFolder().empty(), "a profile whose parent does not exist gives no folder");
+  // The launcher always exports a full path; a relative one would follow the current
+  // directory (or drive) and is refused.
+  for (const wchar_t* relative : {L"calendar-test-profile", L"C:calendar-test-profile", L"\\calendar-test-profile"}) {
+    SetEnvironmentVariableW(L"GESHER_PROFILE", relative);
+    Check(dev::CalendarEventFolder().empty(), "a relative GESHER_PROFILE gives no folder");
+  }
+  // A forward-slash full path is a full path too.
+  std::wstring forward = profile;
+  for (wchar_t& c : forward) if (c == L'\\') c = L'/';
+  SetEnvironmentVariableW(L"GESHER_PROFILE", forward.c_str());
+  Check(!dev::CalendarEventFolder().empty(), "a full path with forward slashes is accepted");
+  SetEnvironmentVariableW(L"GESHER_PROFILE",
+                          inherited_length > 0 && inherited_length < 32768 ? inherited : nullptr);
+  RemoveDirectoryW(profile_folder.c_str());
+  RemoveDirectoryW(profile.c_str());
 
   unsigned long error = 1;
   std::wstring first = dev::WriteCalendarEventFile(scratch, kEvent, &error);
