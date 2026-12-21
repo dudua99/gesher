@@ -3,7 +3,7 @@ on:
   push:
     branches: [ci/fsi-shots]
 permissions:
-  contents: read
+  contents: write
 jobs:
   shots:
     runs-on: windows-2022
@@ -43,3 +43,16 @@ jobs:
           name: fsi-shots
           path: shots
           retention-days: 3
+      - name: Publish the screenshots to a draft release (Actions artifacts are not reachable here)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=fsi-shots
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" shots/*.png --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" shots/*.png --draft -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title 'App info: full-screen notifications switch (#662)' \
+              --notes 'The App info dialog before (main) and after (feat/full-screen-intent-access), in English and Hebrew, rendered on windows-2022.'
+          fi
