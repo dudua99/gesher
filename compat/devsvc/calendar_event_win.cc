@@ -41,6 +41,50 @@ bool EnsurePlainDirectory(const std::wstring& path) {
          !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
 }
 
+// Whether `path` is a full path: a drive and its root ("C:\..." or "C:/..."), or a UNC or
+// device path ("\\server\share\...", "\\?\C:\..."). A relative path ("Data", the
+// drive-relative "C:Data", the root-relative "\Data") depends on the process's current
+// directory or drive.
+bool IsFullPath(const std::wstring& path) {
+  auto separator = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+  wchar_t drive = static_cast<wchar_t>(path.empty() ? 0 : (path[0] | 0x20));
+  if (path.size() >= 3 && drive >= L'a' && drive <= L'z' && path[1] == L':' && separator(path[2])) return true;
+  return path.size() >= 3 && separator(path[0]) && separator(path[1]);
+}
+
+// Gesher's profile directory of the current user, as the launcher names it (gesher-app's
+// SetupProfileEnv, gesher-runtime-files.ps1's Get-GesherProfileRoot) and the protected
+// runtime passes it to its desktop helpers: GESHER_PROFILE, an explicitly selected or the
+// portable profile (GesherPortable\Data), as a full path; otherwise %LOCALAPPDATA%\Gesher.
+// The launcher always exports a full path, so a relative GESHER_PROFILE, which would name
+// a folder under whatever directory this process runs in, gives no profile (and no event
+// folder) rather than a guess.
+std::wstring ProfileDirectory() {
+  DWORD size = GetEnvironmentVariableW(L"GESHER_PROFILE", nullptr, 0);
+  if (size > 1) {
+    std::wstring value(size, L'\0');
+    DWORD length = GetEnvironmentVariableW(L"GESHER_PROFILE", value.data(), size);
+    if (length == 0 || length >= size) return {};
+    value.resize(length);
+    if (!IsFullPath(value)) return {};
+    DWORD full_size = GetFullPathNameW(value.c_str(), 0, nullptr, nullptr);
+    if (full_size == 0) return {};
+    std::wstring full(full_size, L'\0');
+    DWORD full_length = GetFullPathNameW(value.c_str(), full_size, full.data(), nullptr);
+    if (full_length == 0 || full_length >= full_size) return {};
+    full.resize(full_length);
+    while (full.size() > 3 && full.back() == L'\\') full.pop_back();
+    return full;
+  }
+  PWSTR local = nullptr;
+  if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, nullptr, &local))) {
+    return {};
+  }
+  std::wstring gesher = std::wstring(local) + L"\\Gesher";
+  CoTaskMemFree(local);
+  return gesher;
+}
+
 std::string Utf8(const std::wstring& text) {
   int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
                                  static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
@@ -96,14 +140,10 @@ bool IsCalendarObject(const std::wstring& ics) {
 }
 
 std::wstring CalendarEventFolder() {
-  PWSTR local = nullptr;
-  if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_DONT_VERIFY, nullptr, &local))) {
-    return {};
-  }
-  std::wstring gesher = std::wstring(local) + L"\\Gesher";
-  CoTaskMemFree(local);
-  std::wstring folder = gesher + L"\\calendar-events";
-  return EnsurePlainDirectory(gesher) && EnsurePlainDirectory(folder) ? folder : std::wstring();
+  std::wstring profile = ProfileDirectory();
+  if (profile.empty()) return {};
+  std::wstring folder = profile + (profile.back() == L'\\' ? L"" : L"\\") + L"calendar-events";
+  return EnsurePlainDirectory(profile) && EnsurePlainDirectory(folder) ? folder : std::wstring();
 }
 
 std::wstring WriteCalendarEventFile(const std::wstring& folder, const std::wstring& ics,
