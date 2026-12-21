@@ -35,7 +35,9 @@ import java.util.function.Predicate;
  * a second request declines confirmation. Real Windows dialog behavior is tested separately.
  * "Add to calendar" (ACTION_INSERT of a new event, type-only and data-only) resolves exactly
  * when Windows has a default app for .ics (WindowsHost.hasFileTypeHandler) and then hands the
- * event's iCalendar text to the captured opener (ActivityTaskManagerService.sOpenCalendarEvent).
+ * event's iCalendar text to the captured opener (ActivityTaskManagerService.sOpenCalendarEvent);
+ * with such an app, an event ending past the year 9999 resolves, but is refused with a log
+ * line and opens nothing (without one, that case is not reached and is not checked).
  * Prints "UriHandlerIntentTest all passed".
  */
 public final class UriHandlerIntentTest {
@@ -231,6 +233,25 @@ public final class UriHandlerIntentTest {
         require(capturedDial.pending.isEmpty(), "URI cases leave no queued DIAL work");
     }
 
+    private interface Action {
+        void run() throws Exception;
+    }
+
+    /** What the system server logs (SystemServer.log writes to System.out) while {@code action} runs. */
+    private static String systemLogOf(Action action) throws Exception {
+        java.io.PrintStream out = System.out;
+        java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(captured, true, "UTF-8"));
+        try {
+            action.run();
+        } finally {
+            System.out.flush();
+            System.setOut(out);
+            out.print(captured.toString("UTF-8")); // still in the test's output
+        }
+        return captured.toString("UTF-8");
+    }
+
     /** Both forms apps use for "Add to calendar"; returns whether Windows has a .ics app. */
     private static boolean checkCalendar(Method hasFileType, Object pm, Method resolve, Method start,
             Object atms, List<String> calendarEvents) throws Exception {
@@ -259,6 +280,26 @@ public final class UriHandlerIntentTest {
                         "calendar: start without a Windows .ics app returned " + result);
                 require(calendarEvents.size() == before, "calendar: opened without a Windows .ics app");
             }
+        }
+        // An end no event file can hold (past the year 9999) resolves, but opens nothing, is
+        // not reported as started, and says why in the system log. Only with a Windows .ics
+        // app: without one the request is refused before the event is read.
+        if (registered) {
+            Intent endless = new Intent(Intent.ACTION_INSERT).setType("vnd.android.cursor.item/event")
+                    .putExtra("beginTime", 1806561000000L).putExtra("endTime", Long.MAX_VALUE);
+            require(resolve.invoke(pm, endless, null, (long) PackageManager.MATCH_DEFAULT_ONLY, 0) != null,
+                    "calendar: an end past the year 9999 resolves to the Windows calendar app");
+            int beforeEndless = calendarEvents.size();
+            String log = systemLogOf(() -> {
+                Object endlessResult = start.invoke(atms, null, endless, null, "gesher.services", null, null, -1, null);
+                require(Integer.valueOf(ActivityManager.START_INTENT_NOT_RESOLVED).equals(endlessResult),
+                        "calendar: an end past the year 9999 returned " + endlessResult);
+            });
+            require(calendarEvents.size() == beforeEndless, "calendar: an end past the year 9999 was opened");
+            require(log.contains("calendar event refused: the end time is outside the years 0001-9999"),
+                    "calendar: the refusal is logged: " + log);
+            System.out.println("UriHandlerIntentTest: calendar end past the year 9999 resolves, opens nothing, "
+                    + "START_INTENT_NOT_RESOLVED, refusal logged");
         }
         Intent existing = new Intent(Intent.ACTION_EDIT, Uri.parse("content://com.android.calendar/events/42"));
         require(resolve.invoke(pm, existing, null, (long) PackageManager.MATCH_DEFAULT_ONLY, 0) == null,
