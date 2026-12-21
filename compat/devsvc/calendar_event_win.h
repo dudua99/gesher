@@ -3,13 +3,16 @@
 //
 // "Add to calendar" on Windows: an app's new event, written by
 // com.gesher.server.CalendarEventIcs as an RFC 5545 iCalendar object, saved as an .ics file
-// in the current user's own folder and opened with the user's default app for .ics
-// (Outlook, Windows Calendar). The app decides nothing more: the user saves or discards
-// the event there.
+// in the calendar-events folder of the user's Gesher profile and opened with the user's
+// default app for .ics (Outlook, Windows Calendar). The app decides nothing more: the user
+// saves or discards the event there.
 //
-// The file is read by the calendar app after ShellExecuteExW returns, at a time Gesher
-// cannot observe, so it is kept for a day: each new event first removes the event files
-// older than kCalendarEventLifetime.
+// Cleanup: the calendar app reads the file after ShellExecuteExW returns, at a time Gesher
+// cannot observe, so the file is kept for a day (kCalendarEventLifetime). Each new event
+// first removes the folder's event files written more than a day before; a file no app
+// opened is removed at once. Nothing else removes them: the files of the last events stay
+// until the next "Add to calendar" a day or more later, or until the profile is removed
+// (uninstalling the standard installation removes %LOCALAPPDATA%\Gesher).
 #pragma once
 
 #include <cstdint>
@@ -40,9 +43,12 @@ CalendarEventOpen OpenCalendarEvent(const std::wstring& ics);
 // "END:VCALENDAR", CRLF line ends, no NUL, at most kMaxCalendarEventChars.
 bool IsCalendarObject(const std::wstring& ics);
 
-// %LOCALAPPDATA%\Gesher\calendar-events of the current user, created when missing (it
-// inherits the profile's private ACL); empty when it cannot be created or is not a plain
-// directory.
+// <profile>\calendar-events of the current user, created when missing (it inherits the
+// profile's ACL); empty when it cannot be created or is not a plain directory. The profile
+// is GESHER_PROFILE as a full path when it is set (an explicitly selected profile, or the
+// portable package's Data folder: the launcher sets it, and the protected runtime passes
+// its selected profile to its filesystem helper), otherwise %LOCALAPPDATA%\Gesher. The
+// launcher always sets a full path; a relative GESHER_PROFILE gives no folder.
 std::wstring CalendarEventFolder();
 
 // A new "<GUID>.ics" in `folder` holding `ics` as UTF-8; empty on failure, with the
